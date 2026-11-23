@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="60" viewBox="0 0 40 60">
+  <title>Retry</title>
+  <g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.8">
+    <path d="M7 12h26l-10 12v9l-6 3v-12z"/>
+    <path d="M27 45a7 7 0 1 0 1 7 M28 40v5h-5"/>
+  </g>
+</svg>

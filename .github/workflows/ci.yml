@@ -1,0 +1,39 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        node: [22, 24]
+        node-red: ['4.1', '5']
+    services:
+      redis:
+        image: redis:7.4
+        ports: ['6379:6379']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci
+      - run: npm install --no-save node-red@${{ matrix.node-red }}
+      - run: npm test
+      - run: npm run test:integration
+        env:
+          REDKERN_TEST_REDIS: 127.0.0.1:6379
+          REDKERN_TEST_REDIS_CTL: '1'
+      - run: npm run test:load
+        if: matrix.node == 22 && matrix.node-red == '5'
+        env:
+          REDKERN_TEST_REDIS: 127.0.0.1:6379
+          LOAD_DURATION_S: '120'
+      - run: npm run verify:requirements
+      - run: npm run check:pack
+      - run: npm run check:editor
+      - run: npx --yes node-red-dev validate

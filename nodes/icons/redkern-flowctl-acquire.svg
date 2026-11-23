@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="60" viewBox="0 0 40 60">
+  <title>Acquire</title>
+  <g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.8">
+    <path d="M7 12h26l-10 12v9l-6 3v-12z"/>
+    <path d="M15 41h10v16h-10z M20 45v0 M20 49v0 M20 53v0"/>
+  </g>
+</svg>

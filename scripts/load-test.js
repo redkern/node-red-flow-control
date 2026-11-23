@@ -1,0 +1,95 @@
+'use strict';
+
+/**
+ * Acceptance load test (docs/spec.md, criterion 1, and FLC-NFR-2).
+ *
+ * Global limit 10/s, offered load 1000 msg/s spread over 3 pods for the first half and
+ * 6 pods for the second half (scale-out), each pod with its own Redis connection, the
+ * same way HPA replicas run. Passes when the allowed total is within ±1% of
+ * rate × duration and the p99 added latency of one decision stays within 5 ms.
+ *
+ *   REDKERN_TEST_REDIS=127.0.0.1:6379 LOAD_DURATION_S=600 npm run test:load
+ */
+
+const Redis = require('ioredis');
+const { createCoord } = require('@redkern/node-red-kit/redis');
+
+const [host, port] = (process.env.REDKERN_TEST_REDIS || '127.0.0.1:6379').split(':');
+const durationS = Number(process.env.LOAD_DURATION_S || 600);
+const offered = Number(process.env.LOAD_RATE || 1000);
+const rate = Number(process.env.LOAD_LIMIT || 10);
+// burst 1 loses a slot whenever no msg arrives exactly at it (about gap/2 per slot);
+// burst 2 absorbs arrival jitter, so the allowed total is rate × T + burst.
+const burst = Number(process.env.LOAD_BURST || 2);
+const key = `load:{global-${process.pid}}:gcra:global`;
+
+async function pod() {
+  const client = new Redis({ host, port: Number(port), lazyConnect: true, enableOfflineQueue: false, enableAutoPipelining: true });
+  await client.connect();
+  return { client, coord: createCoord(client) };
+}
+
+function percentile(values, p) {
+  if (!values.length) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length))];
+}
+
+async function main() {
+  const pods = [await pod(), await pod(), await pod()];
+  let allowed = 0;
+  let denied = 0;
+  let errors = 0;
+  const latencies = [];
+  const started = Date.now();
+  const half = started + (durationS * 1000) / 2;
+  let scaled = false;
+  let sent = 0;
+
+  await new Promise((resolve) => {
+    const tickMs = 2;
+    const perTick = offered / (1000 / tickMs);
+    let carry = 0;
+    const timer = setInterval(async () => {
+      const now = Date.now();
+      if (!scaled && now >= half) {
+        scaled = true;
+        for (let i = 0; i < 3; i += 1) pods.push(await pod());
+        process.stdout.write(`scaled out to ${pods.length} pods\n`);
+      }
+      if (now - started >= durationS * 1000) {
+        clearInterval(timer);
+        resolve();
+        return;
+      }
+      carry += perTick;
+      const count = Math.floor(carry);
+      carry -= count;
+      for (let i = 0; i < count; i += 1) {
+        const target = pods[sent % pods.length];
+        sent += 1;
+        const t0 = process.hrtime.bigint();
+        target.coord.gcra(key, { rate, periodMs: 1000, burst }).then((result) => {
+          latencies.push(Number(process.hrtime.bigint() - t0) / 1e6);
+          if (latencies.length > 200000) latencies.splice(0, 100000);
+          if (result.allowed) allowed += 1;
+          else denied += 1;
+        }, () => { errors += 1; });
+      }
+    }, tickMs);
+  });
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  const elapsed = durationS;
+  const expected = rate * elapsed + burst;
+  const deviation = Math.abs(allowed - expected) / expected;
+  const p99 = percentile(latencies, 99);
+  const report = { durationS: elapsed, offered: sent, allowed, denied, errors, expected: Math.round(expected), deviationPct: +(deviation * 100).toFixed(3), burst, p99Ms: +p99.toFixed(2), pods: pods.length };
+  process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  for (const item of pods) await item.client.quit();
+  if (deviation > 0.01 || errors > 0 || p99 > 5) process.exitCode = 1;
+}
+
+main().catch((error) => {
+  process.stderr.write(`${error.stack || error}\n`);
+  process.exitCode = 1;
+});

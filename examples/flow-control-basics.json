@@ -1,0 +1,565 @@
+[
+  {
+    "id": "fc1",
+    "type": "tab",
+    "label": "flow-control basics"
+  },
+  {
+    "id": "c1",
+    "type": "comment",
+    "z": "fc1",
+    "x": 378.40000000000003,
+    "y": 40,
+    "name": "Idempotency: claim on entry, commit after success; a duplicate from another pod is dropped too",
+    "info": ""
+  },
+  {
+    "id": "i1",
+    "type": "inject",
+    "z": "fc1",
+    "x": 130,
+    "y": 80,
+    "name": "trip completed",
+    "props": [
+      {
+        "p": "payload",
+        "v": "{\"tripId\":\"t-1001\"}",
+        "vt": "json"
+      }
+    ],
+    "payload": "{\"tripId\":\"t-1001\"}",
+    "payloadType": "json",
+    "repeat": "",
+    "once": false,
+    "wires": [
+      [
+        "dd"
+      ]
+    ],
+    "crontab": "",
+    "onceDelay": 0.1,
+    "topic": ""
+  },
+  {
+    "id": "dd",
+    "type": "redkern-flowctl-dedupe",
+    "z": "fc1",
+    "x": 330,
+    "y": 80,
+    "name": "",
+    "config": "fcc",
+    "limiter": "trip",
+    "mode": "claim",
+    "key": "payload.tripId",
+    "keyType": "msg",
+    "pendingTtlMs": "60000",
+    "doneTtlMs": "86400000",
+    "onRedisDown": "config",
+    "wires": [
+      [
+        "fn1"
+      ],
+      [
+        "dbg1"
+      ]
+    ]
+  },
+  {
+    "id": "fn1",
+    "type": "change",
+    "z": "fc1",
+    "x": 530,
+    "y": 60,
+    "name": "award points",
+    "rules": [
+      {
+        "t": "set",
+        "p": "points",
+        "pt": "msg",
+        "to": "10",
+        "tot": "num"
+      }
+    ],
+    "wires": [
+      [
+        "cm"
+      ]
+    ]
+  },
+  {
+    "id": "cm",
+    "type": "redkern-flowctl-commit",
+    "z": "fc1",
+    "x": 720,
+    "y": 60,
+    "name": "",
+    "config": "fcc",
+    "limiter": "trip",
+    "action": "done",
+    "doneTtlMs": "86400000",
+    "onRedisDown": "config",
+    "wires": []
+  },
+  {
+    "id": "dbg1",
+    "type": "debug",
+    "z": "fc1",
+    "x": 530,
+    "y": 100,
+    "name": "duplicates",
+    "active": true,
+    "complete": "redkern.flowctl.dedupe",
+    "targetType": "msg",
+    "wires": [],
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "statusVal": "",
+    "statusType": "auto"
+  },
+  {
+    "id": "c2",
+    "type": "comment",
+    "z": "fc1",
+    "x": 317.2,
+    "y": 160,
+    "name": "Frequency cap: at most 1 per 4 h and 3 per 24 h per rider, shared by all pods",
+    "info": ""
+  },
+  {
+    "id": "i2",
+    "type": "inject",
+    "z": "fc1",
+    "x": 130,
+    "y": 200,
+    "name": "promo for rider",
+    "props": [
+      {
+        "p": "payload",
+        "v": "{\"riderId\":48120}",
+        "vt": "json"
+      }
+    ],
+    "payload": "{\"riderId\":48120}",
+    "payloadType": "json",
+    "wires": [
+      [
+        "lim"
+      ]
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": ""
+  },
+  {
+    "id": "lim",
+    "type": "redkern-flowctl-limit",
+    "z": "fc1",
+    "x": 350,
+    "y": 200,
+    "name": "",
+    "config": "fcc",
+    "limiter": "rider-cap",
+    "algorithm": "window",
+    "rate": "10",
+    "period": "1",
+    "periodUnit": "s",
+    "burst": "1",
+    "windows": [
+      {
+        "limit": 1,
+        "period": 4,
+        "unit": "h"
+      },
+      {
+        "limit": 3,
+        "period": 24,
+        "unit": "h"
+      }
+    ],
+    "scope": "key",
+    "key": "rider:{{payload.riderId}}",
+    "keyType": "str",
+    "cost": "1",
+    "costType": "num",
+    "onLimit": "drop",
+    "maxWaitMs": "5000",
+    "maxHeld": "1000",
+    "consume": true,
+    "onRedisDown": "config",
+    "wires": [
+      [
+        "dbg2"
+      ],
+      [
+        "dbg3"
+      ]
+    ]
+  },
+  {
+    "id": "dbg2",
+    "type": "debug",
+    "z": "fc1",
+    "x": 590,
+    "y": 180,
+    "name": "send push",
+    "active": true,
+    "complete": "payload",
+    "targetType": "msg",
+    "wires": [],
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "statusVal": "",
+    "statusType": "auto"
+  },
+  {
+    "id": "dbg3",
+    "type": "debug",
+    "z": "fc1",
+    "x": 590,
+    "y": 220,
+    "name": "capped",
+    "active": true,
+    "complete": "redkern.flowctl.limit",
+    "targetType": "msg",
+    "wires": [],
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "statusVal": "",
+    "statusType": "auto"
+  },
+  {
+    "id": "c3",
+    "type": "comment",
+    "z": "fc1",
+    "x": 263.20000000000005,
+    "y": 280,
+    "name": "Semaphore: no more than 3 heavy queries from the whole cluster",
+    "info": ""
+  },
+  {
+    "id": "i3",
+    "type": "inject",
+    "z": "fc1",
+    "x": 130,
+    "y": 320,
+    "name": "refresh segments",
+    "props": [
+      {
+        "p": "payload",
+        "v": "",
+        "vt": "date"
+      }
+    ],
+    "payload": "",
+    "payloadType": "date",
+    "wires": [
+      [
+        "acq"
+      ]
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": ""
+  },
+  {
+    "id": "acq",
+    "type": "redkern-flowctl-acquire",
+    "z": "fc1",
+    "x": 330,
+    "y": 320,
+    "name": "",
+    "config": "fcc",
+    "limiter": "snowflake",
+    "max": "3",
+    "leaseMs": "60000",
+    "waitMs": "0",
+    "maxWaiting": "100",
+    "maxHoldMs": "900000",
+    "onRedisDown": "config",
+    "wires": [
+      [
+        "dl"
+      ],
+      [
+        "dbg4"
+      ]
+    ]
+  },
+  {
+    "id": "dl",
+    "type": "delay",
+    "z": "fc1",
+    "x": 530,
+    "y": 300,
+    "name": "heavy query",
+    "pauseType": "delay",
+    "timeout": "2",
+    "timeoutUnits": "seconds",
+    "rate": "1",
+    "nbRateUnits": "1",
+    "rateUnits": "second",
+    "randomFirst": "1",
+    "randomLast": "5",
+    "randomUnits": "seconds",
+    "drop": false,
+    "allowrate": false,
+    "outputs": 1,
+    "wires": [
+      [
+        "rel"
+      ]
+    ]
+  },
+  {
+    "id": "rel",
+    "type": "redkern-flowctl-release",
+    "z": "fc1",
+    "x": 720,
+    "y": 300,
+    "name": "",
+    "config": "fcc",
+    "limiter": "snowflake",
+    "onRedisDown": "config",
+    "wires": [
+      [
+        "dbg5"
+      ]
+    ]
+  },
+  {
+    "id": "dbg4",
+    "type": "debug",
+    "z": "fc1",
+    "x": 530,
+    "y": 340,
+    "name": "no slot",
+    "active": true,
+    "complete": "redkern.flowctl.lease",
+    "targetType": "msg",
+    "wires": [],
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "statusVal": "",
+    "statusType": "auto"
+  },
+  {
+    "id": "dbg5",
+    "type": "debug",
+    "z": "fc1",
+    "x": 900,
+    "y": 300,
+    "name": "done",
+    "active": true,
+    "complete": "redkern.flowctl.lease",
+    "targetType": "msg",
+    "wires": [],
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "statusVal": "",
+    "statusType": "auto"
+  },
+  {
+    "id": "c4",
+    "type": "comment",
+    "z": "fc1",
+    "x": 421.6,
+    "y": 400,
+    "name": "Retry: backoff in Redis survives restarts; the retry output goes back to the call, after 5 attempts to dlq",
+    "info": ""
+  },
+  {
+    "id": "i4",
+    "type": "inject",
+    "z": "fc1",
+    "x": 130,
+    "y": 440,
+    "name": "call fails",
+    "props": [
+      {
+        "p": "payload",
+        "v": "order-7",
+        "vt": "str"
+      },
+      {
+        "p": "statusCode",
+        "v": "503",
+        "vt": "num"
+      }
+    ],
+    "payload": "order-7",
+    "payloadType": "str",
+    "wires": [
+      [
+        "rt"
+      ]
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": ""
+  },
+  {
+    "id": "rt",
+    "type": "redkern-flowctl-retry",
+    "z": "fc1",
+    "x": 330,
+    "y": 440,
+    "name": "",
+    "config": "fcc",
+    "limiter": "push",
+    "maxAttempts": "5",
+    "initialMs": "2000",
+    "maxMs": "60000",
+    "retryOn": "timeout,ECONNRESET,ECONNREFUSED,EPIPE,EAI_AGAIN,429,5xx",
+    "maxMsgBytes": "262144",
+    "visibilityMs": "30000",
+    "pollMs": "1000",
+    "batch": "50",
+    "onRedisDown": "config",
+    "wires": [
+      [
+        "fail"
+      ],
+      [
+        "dbg6"
+      ]
+    ]
+  },
+  {
+    "id": "fail",
+    "type": "change",
+    "z": "fc1",
+    "x": 530,
+    "y": 420,
+    "name": "call still fails (503)",
+    "rules": [
+      {
+        "t": "set",
+        "p": "statusCode",
+        "pt": "msg",
+        "to": "503",
+        "tot": "num"
+      }
+    ],
+    "wires": [
+      [
+        "rt"
+      ]
+    ]
+  },
+  {
+    "id": "dbg6",
+    "type": "debug",
+    "z": "fc1",
+    "x": 530,
+    "y": 460,
+    "name": "dead letter",
+    "active": true,
+    "complete": "redkern.flowctl.retry",
+    "targetType": "msg",
+    "wires": [],
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "statusVal": "",
+    "statusType": "auto"
+  },
+  {
+    "id": "c5",
+    "type": "comment",
+    "z": "fc1",
+    "x": 342.40000000000003,
+    "y": 520,
+    "name": "Msg rate: count across all pods; reports on the 1st output, msg unchanged on the 2nd",
+    "info": ""
+  },
+  {
+    "id": "i5",
+    "type": "inject",
+    "z": "fc1",
+    "x": 130,
+    "y": 560,
+    "name": "ride every 0.1 s",
+    "props": [
+      {
+        "p": "payload",
+        "v": "",
+        "vt": "date"
+      }
+    ],
+    "payload": "",
+    "payloadType": "date",
+    "repeat": "0.1",
+    "once": false,
+    "wires": [
+      [
+        "mt"
+      ]
+    ],
+    "crontab": "",
+    "onceDelay": 0.1,
+    "topic": ""
+  },
+  {
+    "id": "mt",
+    "type": "redkern-flowctl-meter",
+    "z": "fc1",
+    "x": 340,
+    "y": 560,
+    "name": "",
+    "config": "fcc",
+    "limiter": "rides-in",
+    "window": "10s",
+    "groupBy": "",
+    "groupByType": "msg",
+    "onRedisDown": "config",
+    "wires": [
+      [
+        "dbg7"
+      ],
+      []
+    ]
+  },
+  {
+    "id": "dbg7",
+    "type": "debug",
+    "z": "fc1",
+    "x": 560,
+    "y": 560,
+    "name": "rate report",
+    "active": true,
+    "complete": "payload",
+    "targetType": "msg",
+    "wires": [],
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "statusVal": "",
+    "statusType": "auto"
+  },
+  {
+    "id": "fcc",
+    "type": "redkern-flowctl-config",
+    "name": "",
+    "redisMode": "standalone",
+    "redisHost": "${REDIS_HOST}",
+    "redisPort": "6379",
+    "redisNodes": "[]",
+    "redisDb": "0",
+    "redisTls": false,
+    "keyPrefix": "redkern:flc",
+    "commandTimeoutMs": "250",
+    "connectTimeoutMs": "10000",
+    "onRedisDown": "kind"
+  }
+]

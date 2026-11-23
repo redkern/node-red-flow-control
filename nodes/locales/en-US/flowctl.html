@@ -1,0 +1,158 @@
+<script type="text/html" data-help-name="redkern-flowctl-config">
+    <p>Redis connection, key prefix and the default behaviour without Redis for all flow-control nodes.</p>
+    <h3>Details</h3>
+    <p>The connection uses the shared role of the redkern kit: no offline queue, so a command fails fast when Redis is down.
+    Keys look like <code>redkern:flc:{limiter}:kind:key</code>; the limiter name is the hash tag, so one limiter stays in one Redis Cluster slot.</p>
+    <p><i>Redis down default</i> applies to nodes left on "config default". "By node kind" keeps dedupe, acquire and retry fail-closed and limit and msg rate fail-open.</p>
+    <p>A shared Redis with <code>volatile-lru</code> may evict dedupe keys under memory pressure, which lets a duplicate through. Use a separate Redis with <code>noeviction</code> for money operations.</p>
+    <h3>References</h3>
+    <ul><li><a href="https://github.com/redkern/node-red-flow-control#configuration">README: configuration</a></li></ul>
+</script>
+
+<script type="text/html" data-help-name="redkern-flowctl-dedupe">
+    <p>Lets one copy of an event through across all pods, by an idempotency key in Redis.</p>
+    <h3>Inputs</h3>
+    <dl class="message-properties">
+        <dt>payload <span class="property-type">any</span></dt><dd>not read or changed.</dd>
+        <dt class="optional">key property <span class="property-type">string | number</span></dt><dd>the msg property or template set in <i>Key</i>, for example <code>trip:{{payload.tripId}}</code>.</dd>
+    </dl>
+    <h3>Outputs</h3>
+    <ol class="node-ports">
+        <li>new
+            <dl class="message-properties">
+                <dt>redkern.flowctl.dedupe <span class="property-type">object</span></dt><dd><code>{ name, key, token, state: "new" }</code>; the commit node needs it.</dd>
+            </dl>
+        </li>
+        <li>duplicate
+            <dl class="message-properties">
+                <dt>redkern.flowctl.dedupe <span class="property-type">object</span></dt><dd><code>state: "duplicate"</code>, <code>reason</code> is <code>in-flight</code> (another copy is being processed) or <code>done</code>.</dd>
+            </dl>
+        </li>
+    </ol>
+    <h3>Details</h3>
+    <p>In <i>claim</i> mode the key is <code>pending</code> for <i>Pending TTL</i>, then a commit node marks it <code>done</code> for <i>Done TTL</i> or releases it.
+    Pending TTL must be longer than the longest processing time: a pod that dies after claim lets the next delivery through once the TTL ends.
+    This is "once in normal operation", not exactly-once.</p>
+    <p><i>simple</i> mode is one <code>SET NX</code>: the first copy wins until Done TTL.</p>
+    <p>Redis down: fail-closed (default) sends the msg to catch with <code>FLC_REDIS_DOWN</code>; fail-open sends it to <i>new</i> with <code>msg.redkern.flowctl.degraded = true</code>.</p>
+    <h3>References</h3>
+    <ul><li><a href="https://github.com/redkern/node-red-flow-control#dedupe">README: dedupe</a></li></ul>
+</script>
+
+<script type="text/html" data-help-name="redkern-flowctl-commit">
+    <p>Finishes a dedupe claim: marks the key done, or releases it so a redelivery is processed again.</p>
+    <h3>Inputs</h3>
+    <dl class="message-properties">
+        <dt>redkern.flowctl.dedupe <span class="property-type">object</span></dt><dd>written by the dedupe node.</dd>
+    </dl>
+    <h3>Details</h3>
+    <p>The change is a compare-and-set on the claim token. If the token does not match, the claim expired or another pod took it: nothing changes, a warning is logged and
+    <code>redkern_flowctl_commit_total{result="conflict"}</code> grows; the event may have run twice.</p>
+    <p>Put a commit with <i>release</i> after a catch node so a failed event can run again.</p>
+    <h3>References</h3>
+    <ul><li><a href="https://github.com/redkern/node-red-flow-control#dedupe">README: dedupe</a></li></ul>
+</script>
+
+<script type="text/html" data-help-name="redkern-flowctl-limit">
+    <p>Rate limit or frequency cap shared by all pods.</p>
+    <h3>Inputs</h3>
+    <dl class="message-properties">
+        <dt class="optional">key property <span class="property-type">string | number</span></dt><dd>the entity for a per-key limit, for example a rider id.</dd>
+        <dt class="optional">cost property <span class="property-type">number</span></dt><dd>how much the msg spends, when <i>Cost</i> reads msg; default 1.</dd>
+    </dl>
+    <h3>Outputs</h3>
+    <ol class="node-ports">
+        <li>allowed
+            <dl class="message-properties"><dt>redkern.flowctl.limit <span class="property-type">object</span></dt><dd><code>{ name, key, allowed, remaining, retryAfterMs }</code></dd></dl>
+        </li>
+        <li>limited
+            <dl class="message-properties"><dt>redkern.flowctl.limit <span class="property-type">object</span></dt><dd><code>allowed: false</code>, <code>retryAfterMs</code> until the next slot, <code>reason</code> for delay mode (<code>max_wait</code>, <code>queue_full</code>, <code>shutdown</code>).</dd></dl>
+        </li>
+    </ol>
+    <h3>Details</h3>
+    <p><i>GCRA</i> gives an even flow of N per period with a burst. <i>window</i> is a sliding window "no more than N in the last T" for N up to 1000;
+    up to four windows are checked and spent together, for example 1 per 4 hours and 3 per 24 hours.</p>
+    <p>Over the limit: <i>drop</i> sends to the second output, <i>delay</i> holds the msg in this pod's memory until a slot (at most <i>Max wait</i> and <i>Max held</i>),
+    <i>error</i> sends to catch with <code>FLC_LIMITED</code>. For longer delays use <code>@redkern/node-red-jobs</code>.</p>
+    <p>Limits change only through a deploy; the msg cannot override them. <i>Consume</i> off only checks the window, so a second node can spend after the expensive call succeeds.</p>
+    <p>Redis down: fail-open (default) lets the msg through with <code>degraded: true</code>.</p>
+    <h3>References</h3>
+    <ul><li><a href="https://github.com/redkern/node-red-flow-control#rate-limit-and-frequency-cap">README: rate limit</a></li></ul>
+</script>
+
+<script type="text/html" data-help-name="redkern-flowctl-acquire">
+    <p>Takes a slot of a semaphore shared by all pods; with one slot it is a mutex.</p>
+    <h3>Inputs</h3>
+    <dl class="message-properties"><dt>payload <span class="property-type">any</span></dt><dd>not read or changed.</dd></dl>
+    <h3>Outputs</h3>
+    <ol class="node-ports">
+        <li>acquired
+            <dl class="message-properties"><dt>redkern.flowctl.lease <span class="property-type">object</span></dt><dd><code>{ name, token, fence, expiresAt }</code>; <code>fence</code> grows with every acquire.</dd></dl>
+        </li>
+        <li>timeout
+            <dl class="message-properties"><dt>redkern.flowctl.lease.reason <span class="property-type">string</span></dt><dd><code>no_slot</code>, <code>wait_timeout</code>, <code>queue_full</code> or <code>shutdown</code>.</dd></dl>
+        </li>
+    </ol>
+    <h3>Details</h3>
+    <p>The lease is renewed every third of <i>Lease</i> while held, up to <i>Max hold</i>. With <i>Wait</i> above 0 the node retries with jittered backoff; the waiting queue is local to the pod
+    and there is no fairness between pods. Always put a release node after the work and after catch.</p>
+    <h3>References</h3>
+    <ul><li><a href="https://github.com/redkern/node-red-flow-control#semaphore">README: semaphore</a></li></ul>
+</script>
+
+<script type="text/html" data-help-name="redkern-flowctl-release">
+    <p>Returns the semaphore slot named in the msg and passes the msg on.</p>
+    <h3>Inputs</h3>
+    <dl class="message-properties"><dt>redkern.flowctl.lease <span class="property-type">object</span></dt><dd>written by the acquire node.</dd></dl>
+    <h3>Outputs</h3>
+    <dl class="message-properties"><dt>redkern.flowctl.lease.released <span class="property-type">boolean</span></dt><dd><code>lost: true</code> if the lease had already expired.</dd></dl>
+    <h3>Details</h3>
+    <p>A msg without a lease passes with a warning. Redis down: fail-open (default) passes the msg; the lease ends by its TTL.</p>
+    <h3>References</h3>
+    <ul><li><a href="https://github.com/redkern/node-red-flow-control#semaphore">README: semaphore</a></li></ul>
+</script>
+
+<script type="text/html" data-help-name="redkern-flowctl-retry">
+    <p>Retries a failed msg with backoff that survives pod restarts, then sends it to the dead-letter output.</p>
+    <h3>Inputs</h3>
+    <dl class="message-properties">
+        <dt class="optional">error <span class="property-type">object</span></dt><dd>from a catch node; <code>msg.error.code</code> is classified.</dd>
+        <dt class="optional">statusCode <span class="property-type">number</span></dt><dd>HTTP status of the failed call.</dd>
+        <dt class="optional">headers.retry-after <span class="property-type">string</span></dt><dd>seconds or an HTTP date; wins over backoff up to <i>Max delay</i>.</dd>
+    </dl>
+    <h3>Outputs</h3>
+    <ol class="node-ports">
+        <li>retry
+            <dl class="message-properties"><dt>redkern.flowctl.retry <span class="property-type">object</span></dt><dd><code>{ attempt, maxAttempts, nextAt, errors[] }</code>; wire it back to the node that failed.</dd></dl>
+        </li>
+        <li>dlq
+            <dl class="message-properties"><dt>redkern.flowctl.retry.reason <span class="property-type">string</span></dt><dd><code>max_attempts</code>, <code>not_retryable</code>, <code>too_large</code> or <code>redis_down</code>; <code>errors</code> keeps the last 5.</dd></dl>
+        </li>
+    </ol>
+    <h3>Details</h3>
+    <p>The delay lives in a Redis queue, not in a timer, so any pod with this node picks the msg up; delivery is at-least-once.
+    The msg is stored as JSON: buffers survive, <code>req</code>, <code>res</code> and functions are dropped with a warning.
+    Without an error code or status the failure counts as retryable.</p>
+    <h3>References</h3>
+    <ul><li><a href="https://github.com/redkern/node-red-flow-control#retry-and-dlq">README: retry</a></li></ul>
+</script>
+
+<script type="text/html" data-help-name="redkern-flowctl-meter">
+    <p>Counts messages per window across all pods and passes every msg on unchanged.</p>
+    <h3>Inputs</h3>
+    <dl class="message-properties"><dt class="optional">group property <span class="property-type">string</span></dt><dd>for example a city or a campaign.</dd></dl>
+    <h3>Outputs</h3>
+    <ol class="node-ports">
+        <li>report
+            <dl class="message-properties"><dt>payload <span class="property-type">object</span></dt><dd><code>{ count, ratePerSec, window, from, to, groups? }</code>, once per window on one pod.</dd></dl>
+        </li>
+        <li>msg
+            <dl class="message-properties"><dt>payload <span class="property-type">any</span></dt><dd>the input msg, without delay.</dd></dl>
+        </li>
+    </ol>
+    <h3>Details</h3>
+    <p>Each pod sums locally and writes to Redis once a second; windows follow Redis time. The report comes about 1.5 s after the window ends.
+    Groups: top 20, the rest in <code>other</code>. Redis down: the pod reports its own count with <code>degraded: true</code>.</p>
+    <h3>References</h3>
+    <ul><li><a href="https://github.com/redkern/node-red-flow-control#msg-rate">README: msg rate</a></li></ul>
+</script>

@@ -1,0 +1,37 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: redkern-flowctl
+  labels:
+    app.kubernetes.io/part-of: redkern
+spec:
+  groups:
+    - name: redkern-flowctl
+      rules:
+        - alert: RedkernFlowctlDlqGrowing
+          expr: sum by (node) (increase(redkern_flowctl_retry_total{result="dlq"}[15m])) > 0
+          labels: { severity: warning }
+          annotations:
+            summary: "Retry node {{ $labels.node }} sent messages to the dead-letter output"
+        - alert: RedkernFlowctlRetryBacklogGrowing
+          expr: sum by (node) (delta(redkern_flowctl_retry_pending[15m])) > 0 and min_over_time(sum by (node) (redkern_flowctl_retry_pending)[15m:1m]) > 0
+          for: 15m
+          labels: { severity: warning }
+          annotations:
+            summary: "Retry queue of {{ $labels.node }} has grown for 15 minutes"
+        - alert: RedkernFlowctlSemaphoreSaturated
+          expr: max by (node) (redkern_flowctl_semaphore_in_use) > 0 and sum by (node) (rate(redkern_flowctl_semaphore_wait_seconds_count[5m])) > 0 and max by (node) (histogram_quantile(0.5, sum by (node, le) (rate(redkern_flowctl_semaphore_wait_seconds_bucket[5m])))) > 0.5
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            summary: "Semaphore {{ $labels.node }} is full: waits above 0.5 s for 5 minutes"
+        - alert: RedkernFlowctlRedisDown
+          expr: sum by (node) (increase(redkern_flowctl_redis_errors_total[2m])) > 0
+          labels: { severity: critical }
+          annotations:
+            summary: "Flow-control node {{ $labels.node }} cannot reach Redis"
+        - alert: RedkernFlowctlCommitConflict
+          expr: sum by (node) (increase(redkern_flowctl_commit_total{result="conflict"}[15m])) > 0
+          labels: { severity: warning }
+          annotations:
+            summary: "Commit conflicts on {{ $labels.node }}: processing outlived pendingTtl, events may have run twice"

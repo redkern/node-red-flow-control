@@ -1,0 +1,71 @@
+{
+  "name": "@redkern/node-red-flow-control",
+  "version": "1.0.0-beta.2",
+  "description": "Cluster-wide flow control for Node-RED through Redis: idempotency, rate limit and frequency cap, semaphore, retry with DLQ and message rate",
+  "keywords": [
+    "node-red",
+    "node-red",
+    "redis",
+    "rate-limit",
+    "idempotency",
+    "semaphore",
+    "retry",
+    "dead-letter-queue"
+  ],
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/redkern/node-red-flow-control.git"
+  },
+  "bugs": {
+    "url": "https://github.com/redkern/node-red-flow-control/issues"
+  },
+  "homepage": "https://github.com/redkern/node-red-flow-control#readme",
+  "publishConfig": {
+    "access": "public"
+  },
+  "redkern": {
+    "reqPrefix": "FLC"
+  },
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    ".": "./nodes/flowctl.js",
+    "./testing": "./testing.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "nodes/",
+    "lib/",
+    "examples/",
+    "testing.js",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "SECURITY.md"
+  ],
+  "scripts": {
+    "test": "node --unhandled-rejections=strict --test test/unit/*.test.js",
+    "test:integration": "node --unhandled-rejections=strict --test test/integration/*.test.js",
+    "test:load": "node --unhandled-rejections=strict scripts/load-test.js",
+    "verify:requirements": "node scripts/check-req-ids.js",
+    "check:pack": "node scripts/check-pack.js",
+    "check:editor": "node scripts/check-editor.js"
+  },
+  "dependencies": {
+    "@redkern/node-red-kit": "^1.2.0",
+    "ioredis": "^6.0.0"
+  },
+  "devDependencies": {
+    "node-red": "^5.0.7",
+    "node-red-node-test-helper": "0.3.6"
+  },
+  "node-red": {
+    "version": ">=4.1.0 <6.0.0",
+    "nodes": {
+      "redkern-flowctl": "nodes/flowctl.js"
+    }
+  }
+}

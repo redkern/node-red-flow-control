@@ -1,0 +1,569 @@
+<script type="text/javascript">
+(function () {
+    "use strict";
+    const NS = "@redkern/node-red-flow-control/redkern-flowctl";
+    const category = "redkern flow-control";
+    const color = "#B9DC8E";
+    const NAME_RE = /^[A-Za-z0-9._:-]{1,64}$/;
+    const UNIT_MS = { s: 1000, min: 60000, h: 3600000, d: 86400000 };
+    const STATEFUL = ["redkern-flowctl-dedupe", "redkern-flowctl-limit", "redkern-flowctl-acquire", "redkern-flowctl-retry", "redkern-flowctl-meter"];
+    const PAIRS = { "redkern-flowctl-commit": "redkern-flowctl-dedupe", "redkern-flowctl-release": "redkern-flowctl-acquire" };
+
+    function t(key, vars) { return RED._(NS + ":flowctl." + key, vars); }
+    function intIn(min, max) {
+        return function (v) { const n = Number(v); return v !== "" && Number.isInteger(n) && n >= min && n <= max; };
+    }
+    function optionalInt(min, max) {
+        return function (v) { return v === "" || v === undefined || intIn(min, max)(v); };
+    }
+    function limiterOf(node) { return node.limiter || node.id; }
+    function kindOf(type) { return PAIRS[type] || type; }
+
+    /** FLC-UI-2, FLC-DUP-6, FLC-SEM-5: problems found before deploy. */
+    function problems(node) {
+        const out = [];
+        const name = limiterOf(node);
+        const sameTab = [];
+        RED.nodes.eachNode(function (other) {
+            if (other.id !== node.id && other.z === node.z && other.type && other.type.indexOf("redkern-flowctl-") === 0) sameTab.push(other);
+        });
+        const all = [];
+        RED.nodes.eachNode(function (other) {
+            if (other.id !== node.id && other.type && other.type.indexOf("redkern-flowctl-") === 0 && other.type !== "redkern-flowctl-config") all.push(other);
+        });
+        if (node.type === "redkern-flowctl-dedupe" && (node.mode || "claim") === "claim") {
+            const paired = sameTab.some(function (o) { return o.type === "redkern-flowctl-commit" && (!o.limiter || o.limiter === name); });
+            if (!paired) out.push(t("warnings.claimWithoutCommit"));
+            if (Number(node.pendingTtlMs) >= Number(node.doneTtlMs)) out.push(t("warnings.pendingTtl"));
+        }
+        if (node.type === "redkern-flowctl-acquire") {
+            const paired = sameTab.some(function (o) { return o.type === "redkern-flowctl-release" && (!o.limiter || o.limiter === name); });
+            if (!paired) out.push(t("warnings.acquireWithoutRelease"));
+            if (Number(node.leaseMs) < 1000) out.push(t("warnings.leaseShort"));
+        }
+        if (node.type === "redkern-flowctl-limit" && node.algorithm === "window") {
+            (node.windows || []).forEach(function (w) {
+                if (Number(w.period) * (UNIT_MS[w.unit] || 0) > 30 * 86400000) out.push(t("warnings.windowLong"));
+            });
+        }
+        if (node.limiter) {
+            const mine = kindOf(node.type);
+            const clash = all.some(function (o) { return o.limiter === node.limiter && kindOf(o.type) !== mine && STATEFUL.indexOf(kindOf(o.type)) !== -1 && STATEFUL.indexOf(mine) !== -1; });
+            if (clash) out.push(t("warnings.nameClash", { name: node.limiter }));
+        }
+        return out;
+    }
+    function validateLimiter(v, opt) {
+        if (v && !NAME_RE.test(v)) return opt ? t("warnings.nameFormat") : false;
+        const issues = problems(this);
+        if (!issues.length) return true;
+        return opt ? issues.join("; ") : false;
+    }
+    function showProblems(node) {
+        const box = $("#node-input-flowctl-problems");
+        const issues = problems(node);
+        box.empty().toggle(issues.length > 0);
+        issues.forEach(function (text) { $("<div>").text(text).appendTo(box); });
+    }
+    function keyInput(field, typeField, types) {
+        $("#node-input-" + field).typedInput({ default: "msg", types: types || ["msg", "str"], typeField: "#node-input-" + typeField });
+    }
+    function keyPart(node) {
+        if (node.scope === "global") return "global";
+        const key = node.key || "";
+        const m = key.match(/^([A-Za-z0-9_-]+):/);
+        if (m) return m[1];
+        const parts = key.split(".");
+        return parts[parts.length - 1] || "key";
+    }
+    function unit(u) { return u === "min" ? "min" : u; }
+    function nodeIcon(name) { return "redkern-flowctl-" + name + ".svg"; }
+    function base(def) {
+        return Object.assign({ category: category, color: color, labelStyle: function () { return this.name ? "node_label" : "node_label_italic"; } }, def);
+    }
+    function common(extra) {
+        return Object.assign({
+            name: { value: "" },
+            config: { value: "", type: "redkern-flowctl-config", required: true },
+            limiter: { value: "", validate: validateLimiter },
+            onRedisDown: { value: "config" }
+        }, extra);
+    }
+
+    RED.nodes.registerType("redkern-flowctl-config", {
+        category: "config",
+        defaults: {
+            name: { value: "" },
+            redisMode: { value: "standalone" },
+            redisHost: { value: "", validate: function (v) { return this.redisMode === "cluster" || !!v; } },
+            redisPort: { value: 6379, validate: RED.validators.number() },
+            redisNodes: { value: "[]" },
+            redisDb: { value: 0, validate: RED.validators.number() },
+            redisTls: { value: false },
+            keyPrefix: { value: "redkern:flc", required: true, validate: RED.validators.regex(/^[A-Za-z0-9._:-]{1,100}$/) },
+            commandTimeoutMs: { value: 250, validate: intIn(10, 60000) },
+            connectTimeoutMs: { value: 10000, validate: intIn(100, 120000) },
+            onRedisDown: { value: "kind" }
+        },
+        credentials: { username: { type: "text" }, password: { type: "password" } },
+        label: function () {
+            if (this.name) return this.name;
+            if (this.redisMode === "cluster") return "cluster · " + this.keyPrefix;
+            return (this.redisHost || "redis") + ":" + (this.redisPort || 6379) + " · " + this.keyPrefix;
+        },
+        oneditprepare: function () {
+            const tabs = RED.tabs.create({ id: "flowctl-config-tabs", onchange: function (tab) {
+                $(".flowctl-config-tab").hide();
+                $("#" + tab.id + "-content").show();
+            } });
+            tabs.addTab({ id: "flowctl-config-general", label: t("tabs.general") });
+            tabs.addTab({ id: "flowctl-config-reliability", label: t("tabs.reliability") });
+            tabs.addTab({ id: "flowctl-config-advanced", label: t("tabs.advanced") });
+            tabs.activateTab("flowctl-config-general");
+            function mode() {
+                const cluster = $("#node-config-input-redisMode").val() === "cluster";
+                $(".flowctl-standalone").toggle(!cluster);
+                $(".flowctl-cluster").toggle(cluster);
+            }
+            $("#node-config-input-redisMode").on("change", mode);
+            mode();
+        }
+    });
+
+    RED.nodes.registerType("redkern-flowctl-dedupe", base({
+        defaults: common({
+            mode: { value: "claim" },
+            key: { value: "payload.id", required: true },
+            keyType: { value: "msg" },
+            pendingTtlMs: { value: 60000, validate: intIn(1000, 86400000) },
+            doneTtlMs: { value: 86400000, validate: intIn(1000, 2592000000) }
+        }),
+        inputs: 1, outputs: 2, icon: nodeIcon("dedupe"), paletteLabel: "dedupe",
+        inputLabels: function () { return t("ports.msg"); },
+        outputLabels: function (i) { return [t("ports.new"), t("ports.duplicate")][i]; },
+        label: function () { return this.name || (this.keyType === "str" ? this.key : "msg." + this.key) || "dedupe"; },
+        oneditprepare: function () { keyInput("key", "keyType"); showProblems(this); }
+    }));
+
+    RED.nodes.registerType("redkern-flowctl-commit", base({
+        defaults: common({ action: { value: "done" }, doneTtlMs: { value: 86400000, validate: intIn(1000, 2592000000) } }),
+        inputs: 1, outputs: 0, align: "right", icon: nodeIcon("commit"), paletteLabel: "commit",
+        inputLabels: function () { return t("ports.claimed"); },
+        label: function () { return this.name || ((this.limiter || "commit") + (this.action === "release" ? " · release" : "")); },
+        oneditprepare: function () { showProblems(this); }
+    }));
+
+    RED.nodes.registerType("redkern-flowctl-limit", base({
+        defaults: common({
+            algorithm: { value: "gcra" },
+            rate: { value: 10, validate: intIn(1, 1000000) },
+            period: { value: 1, validate: intIn(1, 100000) },
+            periodUnit: { value: "s" },
+            burst: { value: 1, validate: intIn(1, 1000000) },
+            windows: { value: [{ limit: 3, period: 24, unit: "h" }], validate: function (v) {
+                if (this.algorithm !== "window") return true;
+                if (!Array.isArray(v) || v.length < 1 || v.length > 4) return false;
+                const seen = {};
+                return v.every(function (w) {
+                    const ms = Number(w.period) * (UNIT_MS[w.unit] || 0);
+                    const ok = intIn(1, 1000)(w.limit) && intIn(1, 100000)(w.period) && ms > 0 && ms <= 30 * 86400000 && !seen[ms];
+                    seen[ms] = true;
+                    return ok;
+                });
+            } },
+            scope: { value: "global" },
+            key: { value: "", validate: function (v) { return this.scope !== "key" || !!v; } },
+            keyType: { value: "msg" },
+            cost: { value: "1", validate: function (v) { return this.costType === "msg" ? !!v : /^[1-9]\d*$/.test(String(v)); } },
+            costType: { value: "num" },
+            onLimit: { value: "drop" },
+            maxWaitMs: { value: 5000, validate: intIn(1, 600000) },
+            maxHeld: { value: 1000, validate: intIn(1, 100000) },
+            consume: { value: true, validate: function (v) { return v !== false || this.algorithm === "window"; } }
+        }),
+        inputs: 1, outputs: 2, icon: nodeIcon("limit"), paletteLabel: "rate limit",
+        inputLabels: function () { return t("ports.msg"); },
+        outputLabels: function (i) { return [t("ports.allowed"), t("ports.limited")][i]; },
+        label: function () {
+            if (this.name) return this.name;
+            if (this.algorithm === "window") {
+                const w = (this.windows || []).map(function (x) { return x.limit + " / " + keyPart(this) + " / " + x.period + unit(x.unit); }, this);
+                return w.join(" + ") || "rate limit";
+            }
+            const per = (Number(this.period) > 1 ? this.period : "") + unit(this.periodUnit);
+            return this.rate + "/" + per + " · " + keyPart(this) + (this.onLimit === "delay" ? " · delay" : "");
+        },
+        oneditprepare: function () {
+            const node = this;
+            keyInput("key", "keyType");
+            $("#node-input-cost").typedInput({ default: "num", types: ["num", "msg"], typeField: "#node-input-costType" });
+            const list = $("#node-input-windows-list").css("min-height", "120px").editableList({
+                addItem: function (row, index, data) {
+                    $('<input type="number" class="flowctl-w-limit" min="1" max="1000" style="width:80px">').val(data.limit || 1).appendTo(row);
+                    $("<span>").text(" " + t("label.per") + " ").appendTo(row);
+                    $('<input type="number" class="flowctl-w-period" min="1" style="width:80px">').val(data.period || 1).appendTo(row);
+                    const sel = $('<select class="flowctl-w-unit" style="width:90px; margin-left:4px">').appendTo(row);
+                    ["s", "min", "h", "d"].forEach(function (u) { $("<option>").val(u).text(t("units." + u)).appendTo(sel); });
+                    sel.val(data.unit || "h");
+                },
+                removable: true, sortable: false,
+                buttons: []
+            });
+            (node.windows || []).forEach(function (w) { list.editableList("addItem", w); });
+            function sync() {
+                const algo = $("#node-input-algorithm").val();
+                $(".flowctl-gcra").toggle(algo === "gcra");
+                $(".flowctl-window").toggle(algo === "window");
+                $(".flowctl-key").toggle($("#node-input-scope").val() === "key");
+                $(".flowctl-delay").toggle($("#node-input-onLimit").val() === "delay");
+                const addButton = $("#node-input-windows-list").closest(".red-ui-editableList").find(".red-ui-editableList-addButton");
+                addButton.toggle(list.editableList("length") < 4);
+            }
+            $("#node-input-algorithm, #node-input-scope, #node-input-onLimit").on("change", sync);
+            list.on("change", sync);
+            sync();
+            showProblems(node);
+        },
+        oneditsave: function () {
+            const windows = [];
+            $("#node-input-windows-list").editableList("items").each(function () {
+                windows.push({
+                    limit: Number($(this).find(".flowctl-w-limit").val()),
+                    period: Number($(this).find(".flowctl-w-period").val()),
+                    unit: $(this).find(".flowctl-w-unit").val()
+                });
+            });
+            this.windows = windows;
+        },
+        oneditresize: function (size) {
+            const rows = $("#dialog-form>div:not(.node-input-windows-row)");
+            let height = size.height;
+            rows.each(function () { height -= $(this).outerHeight(true); });
+            $("#node-input-windows-list").editableList("height", Math.max(120, height - 40));
+        }
+    }));
+
+    RED.nodes.registerType("redkern-flowctl-acquire", base({
+        defaults: common({
+            max: { value: 1, validate: intIn(1, 10000) },
+            leaseMs: { value: 60000, validate: intIn(1000, 86400000) },
+            waitMs: { value: 0, validate: intIn(0, 3600000) },
+            maxWaiting: { value: 100, validate: intIn(1, 100000) },
+            maxHoldMs: { value: 900000, validate: intIn(1000, 86400000) }
+        }),
+        inputs: 1, outputs: 2, icon: nodeIcon("acquire"), paletteLabel: "acquire",
+        inputLabels: function () { return t("ports.msg"); },
+        outputLabels: function (i) { return [t("ports.acquired"), t("ports.timeout")][i]; },
+        label: function () { return this.name || ((this.limiter || "semaphore") + " · " + this.max); },
+        oneditprepare: function () { showProblems(this); }
+    }));
+
+    RED.nodes.registerType("redkern-flowctl-release", base({
+        defaults: common({}),
+        inputs: 1, outputs: 1, icon: nodeIcon("release"), paletteLabel: "release",
+        inputLabels: function () { return t("ports.leased"); },
+        outputLabels: function () { return t("ports.released"); },
+        label: function () { return this.name || this.limiter || "release"; },
+        oneditprepare: function () { showProblems(this); }
+    }));
+
+    RED.nodes.registerType("redkern-flowctl-retry", base({
+        defaults: common({
+            maxAttempts: { value: 5, validate: intIn(1, 100) },
+            initialMs: { value: 2000, validate: intIn(1, 86400000) },
+            maxMs: { value: 60000, validate: function (v) { return intIn(1, 86400000)(v) && Number(v) >= Number(this.initialMs); } },
+            retryOn: { value: "timeout,ECONNRESET,ECONNREFUSED,EPIPE,EAI_AGAIN,429,5xx" },
+            maxMsgBytes: { value: 262144, validate: intIn(1024, 516096) },
+            visibilityMs: { value: 30000, validate: intIn(1000, 3600000) },
+            pollMs: { value: 1000, validate: intIn(100, 60000) },
+            batch: { value: 50, validate: intIn(1, 1000) }
+        }),
+        inputs: 1, outputs: 2, icon: nodeIcon("retry"), paletteLabel: "retry",
+        inputLabels: function () { return t("ports.failed"); },
+        outputLabels: function (i) { return [t("ports.retry"), t("ports.dlq")][i]; },
+        label: function () { return this.name || ((this.limiter || "retry") + " · " + this.maxAttempts + "x exp"); },
+        oneditprepare: function () {
+            const tabs = RED.tabs.create({ id: "flowctl-retry-tabs", onchange: function (tab) {
+                $(".flowctl-retry-tab").hide();
+                $("#" + tab.id + "-content").show();
+            } });
+            tabs.addTab({ id: "flowctl-retry-general", label: t("tabs.general") });
+            tabs.addTab({ id: "flowctl-retry-advanced", label: t("tabs.advanced") });
+            tabs.activateTab("flowctl-retry-general");
+            showProblems(this);
+        }
+    }));
+
+    RED.nodes.registerType("redkern-flowctl-meter", base({
+        defaults: common({
+            window: { value: "1min" },
+            groupBy: { value: "" },
+            groupByType: { value: "msg" }
+        }),
+        inputs: 1, outputs: 2, icon: nodeIcon("meter"), paletteLabel: "msg rate",
+        inputLabels: function () { return t("ports.msg"); },
+        outputLabels: function (i) { return [t("ports.report"), t("ports.msg")][i]; },
+        label: function () {
+            const w = { "1s": "1 s", "10s": "10 s", "1min": "1 min", "5min": "5 min" }[this.window] || this.window;
+            return this.name || ((this.limiter || "msg rate") + " · " + w);
+        },
+        oneditprepare: function () { keyInput("groupBy", "groupByType"); showProblems(this); }
+    }));
+
+    // FLC-UI-3: sidebar with every limiter of this instance, live from Redis.
+    function addSidebar() {
+        if (addSidebar.done) return;
+        addSidebar.done = true;
+        const content = $('<div class="redkern-flowctl-sidebar"></div>');
+        $('<div class="redkern-flowctl-accent"></div>').appendTo(content);
+        const head = $('<div class="redkern-flowctl-head"></div>').appendTo(content);
+        const title = $('<div class="redkern-flowctl-title"></div>').appendTo(head);
+        $('<div class="redkern-flowctl-sub"></div>').text(t("sidebar.subtitle")).appendTo(head);
+        const form = $('<div class="redkern-flowctl-inspect"></div>').appendTo(head);
+        const nameSel = $('<select class="redkern-flowctl-name"></select>').attr("aria-label", t("sidebar.limiter")).appendTo(form);
+        const keyIn = $('<input type="text" class="redkern-flowctl-key">').attr("placeholder", t("sidebar.keyPlaceholder")).attr("aria-label", t("sidebar.key")).appendTo(form);
+        const inspectBtn = $('<button type="button" class="red-ui-button red-ui-button-small"></button>').text(t("sidebar.inspect")).appendTo(form);
+        const result = $('<pre class="redkern-flowctl-result"></pre>').hide().appendTo(head);
+        const list = $('<div class="redkern-flowctl-list"></div>').appendTo(content);
+        let timer = null;
+
+        function post(path, body) {
+            return $.ajax({ url: "redkern/flowctl/" + path, method: "POST", contentType: "application/json; charset=utf-8", data: JSON.stringify(body), dataType: "json" });
+        }
+        function fail(xhr) {
+            const code = xhr && xhr.responseJSON && (xhr.responseJSON.code || xhr.responseJSON.error);
+            RED.notify(t("sidebar.failed", { code: code || (xhr && xhr.status) || "error" }), "error");
+        }
+        function render(data) {
+            const limiters = (data && data.limiters) || [];
+            title.text(t("sidebar.count", { count: limiters.length, instance: data.instance || "" }));
+            const names = {};
+            list.empty();
+            limiters.forEach(function (l) {
+                if (!l || l.error) return;
+                names[l.name] = true;
+                const row = $('<div class="redkern-flowctl-row"></div>').appendTo(list);
+                const top = $('<div class="redkern-flowctl-row-top"></div>').appendTo(row);
+                $('<span class="redkern-flowctl-kind"></span>').text(l.kind).appendTo(top);
+                $('<span class="redkern-flowctl-name-text"></span>').text(l.label || l.name).appendTo(top);
+                $('<span class="redkern-flowctl-state"></span>').text(l.redisDown ? t("sidebar.redisDown") : "ok").toggleClass("is-error", !!l.redisDown).appendTo(top);
+                $('<div class="redkern-flowctl-rule"></div>').text(l.rule || "").appendTo(row);
+                const stats = l.cluster || l.local || {};
+                const parts = Object.keys(stats).map(function (k) { return k + " " + stats[k]; });
+                if (l.kind === "semaphore") parts.unshift(l.inUse + "/" + l.max + " " + t("sidebar.inUse"), t("sidebar.waiting") + " " + l.waiting);
+                if (l.kind === "retry" && l.pending) parts.unshift(t("sidebar.delayed") + " " + l.pending.scheduled);
+                if (l.kind === "meter" && l.last) parts.unshift(l.last.count + " / " + l.last.window);
+                $('<div class="redkern-flowctl-metric"></div>').text(parts.join(" · ")).appendTo(row);
+                if (l.kind === "semaphore" && l.holders) {
+                    l.holders.forEach(function (h) {
+                        const hr = $('<div class="redkern-flowctl-holder"></div>').appendTo(row);
+                        $("<span>").text(h.holder + " · " + Math.round(h.expiresInMs / 1000) + " s").appendTo(hr);
+                        $('<button type="button" class="red-ui-button red-ui-button-small"></button>').text(t("sidebar.releaseLease")).on("click", function () {
+                            post("release-lease", { name: l.name, holder: h.holder }).then(refresh, fail);
+                        }).appendTo(hr);
+                    });
+                }
+                const actions = $('<div class="redkern-flowctl-actions"></div>').appendTo(row);
+                $('<button type="button" class="red-ui-button red-ui-button-small"></button>').text(t("sidebar.reveal")).on("click", function () { RED.view.reveal(l.id); }).appendTo(actions);
+            });
+            const current = nameSel.val();
+            nameSel.empty();
+            Object.keys(names).sort().forEach(function (n) { $("<option>").val(n).text(n).appendTo(nameSel); });
+            if (current && names[current]) nameSel.val(current);
+        }
+        function refresh() {
+            $.getJSON("redkern/flowctl/limiters").then(render, function (xhr) {
+                list.empty();
+                $('<div class="redkern-flowctl-empty"></div>').text(xhr && xhr.status === 503 ? t("sidebar.unavailable") : t("sidebar.none")).appendTo(list);
+            });
+        }
+        inspectBtn.on("click", function () {
+            $.getJSON("redkern/flowctl/key", { name: nameSel.val(), key: keyIn.val() }).then(function (data) {
+                result.text(JSON.stringify(data.results, null, 2)).show();
+                const reset = $('<button type="button" class="red-ui-button red-ui-button-small"></button>').text(t("sidebar.resetKey"));
+                reset.on("click", function () {
+                    post("reset-key", { name: nameSel.val(), key: keyIn.val() }).then(function () { RED.notify(t("sidebar.resetDone"), "success"); refresh(); }, fail);
+                });
+                result.append($("<div>").append(reset));
+            }, fail);
+        });
+        RED.sidebar.addTab({
+            id: "redkern-flowctl",
+            label: t("sidebar.tab"),
+            name: t("sidebar.name"),
+            iconClass: "fa fa-filter",
+            content: content,
+            enableOnEdit: true,
+            onchange: function () {
+                refresh();
+                if (!timer) timer = setInterval(function () { if (content.is(":visible")) refresh(); }, 5000);
+            }
+        });
+    }
+    RED.events.on("nodes:add", function (n) { if (n.type && n.type.indexOf("redkern-flowctl-") === 0) addSidebar(); });
+    RED.events.on("workspace:change", function () {
+        let found = false;
+        RED.nodes.eachNode(function (n) { if (n.type && n.type.indexOf("redkern-flowctl-") === 0) found = true; });
+        if (found) addSidebar();
+    });
+}());
+</script>
+
+<style>
+    .redkern-flowctl-sidebar { display: flex; flex-direction: column; height: 100%; }
+    .redkern-flowctl-accent { height: 4px; background: #B9DC8E; flex: none; }
+    .redkern-flowctl-head { padding: 10px 12px; border-bottom: 1px solid var(--red-ui-secondary-border-color); display: flex; flex-direction: column; gap: 6px; }
+    .redkern-flowctl-title { font-weight: 600; color: var(--red-ui-primary-text-color); }
+    .redkern-flowctl-sub { font-size: 11px; color: var(--red-ui-secondary-text-color); }
+    .redkern-flowctl-inspect { display: flex; gap: 4px; }
+    .redkern-flowctl-inspect select { width: 35%; }
+    .redkern-flowctl-inspect input { flex: 1; min-width: 0; }
+    .redkern-flowctl-result { font-size: 11px; max-height: 200px; overflow: auto; margin: 0; }
+    .redkern-flowctl-list { flex: 1; overflow-y: auto; }
+    .redkern-flowctl-row { padding: 8px 12px; border-bottom: 1px solid var(--red-ui-secondary-border-color); display: flex; flex-direction: column; gap: 4px; }
+    .redkern-flowctl-row-top { display: flex; gap: 6px; align-items: center; }
+    .redkern-flowctl-kind { font-family: monospace; font-size: 10px; padding: 1px 5px; border-radius: 3px; background: var(--red-ui-tertiary-background); color: var(--red-ui-secondary-text-color); }
+    .redkern-flowctl-name-text { font-weight: 600; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .redkern-flowctl-state { font-size: 11px; color: var(--red-ui-secondary-text-color); }
+    .redkern-flowctl-state.is-error { color: var(--red-ui-text-color-error); }
+    .redkern-flowctl-rule, .redkern-flowctl-metric, .redkern-flowctl-holder { font-size: 12px; color: var(--red-ui-secondary-text-color); }
+    .redkern-flowctl-holder { display: flex; justify-content: space-between; align-items: center; }
+    .redkern-flowctl-empty { padding: 12px; color: var(--red-ui-secondary-text-color); }
+    .flowctl-problems { color: var(--red-ui-text-color-warning, #b57400); margin-bottom: 10px; }
+</style>
+
+<script type="text/html" data-template-name="redkern-flowctl-config">
+    <div class="form-row"><ul id="flowctl-config-tabs"></ul></div>
+    <div id="flowctl-config-general-content" class="flowctl-config-tab">
+        <div class="form-row"><label for="node-config-input-name"><i class="fa fa-tag"></i> <span data-i18n="flowctl.label.name"></span></label><input type="text" id="node-config-input-name"></div>
+        <div class="form-row"><label for="node-config-input-redisMode"><i class="fa fa-database"></i> <span data-i18n="flowctl.label.redisMode"></span></label>
+            <select id="node-config-input-redisMode"><option value="standalone" data-i18n="flowctl.option.standalone"></option><option value="cluster" data-i18n="flowctl.option.cluster"></option></select></div>
+        <div class="form-row flowctl-standalone"><label for="node-config-input-redisHost"><i class="fa fa-server"></i> <span data-i18n="flowctl.label.redisHost"></span></label><input type="text" id="node-config-input-redisHost" placeholder="${REDIS_HOST}"></div>
+        <div class="form-row flowctl-standalone"><label for="node-config-input-redisPort"><i class="fa fa-plug"></i> <span data-i18n="flowctl.label.redisPort"></span></label><input type="text" id="node-config-input-redisPort" style="width:100px"></div>
+        <div class="form-row flowctl-standalone"><label for="node-config-input-redisDb"><i class="fa fa-hashtag"></i> <span data-i18n="flowctl.label.redisDb"></span></label><input type="text" id="node-config-input-redisDb" style="width:100px"></div>
+        <div class="form-row flowctl-cluster"><label for="node-config-input-redisNodes"><i class="fa fa-sitemap"></i> <span data-i18n="flowctl.label.redisNodes"></span></label><input type="text" id="node-config-input-redisNodes" placeholder='[{"host":"redis-0","port":6379}]'></div>
+        <div class="form-row"><label for="node-config-input-username"><i class="fa fa-user"></i> <span data-i18n="flowctl.label.username"></span></label><input type="text" id="node-config-input-username"></div>
+        <div class="form-row"><label for="node-config-input-password"><i class="fa fa-lock"></i> <span data-i18n="flowctl.label.password"></span></label><input type="password" id="node-config-input-password"></div>
+        <div class="form-row"><label for="node-config-input-redisTls"><i class="fa fa-shield"></i> <span data-i18n="flowctl.label.redisTls"></span></label><input type="checkbox" id="node-config-input-redisTls" style="width:auto"></div>
+        <div class="form-tips" data-i18n="flowctl.tips.env"></div>
+    </div>
+    <div id="flowctl-config-reliability-content" class="flowctl-config-tab" style="display:none">
+        <div class="form-row"><label for="node-config-input-onRedisDown"><i class="fa fa-random"></i> <span data-i18n="flowctl.label.onRedisDownConfig"></span></label>
+            <select id="node-config-input-onRedisDown"><option value="kind" data-i18n="flowctl.option.kind"></option><option value="fail-open" data-i18n="flowctl.option.failOpen"></option><option value="fail-closed" data-i18n="flowctl.option.failClosed"></option></select></div>
+        <div class="form-row"><label for="node-config-input-commandTimeoutMs"><i class="fa fa-clock-o"></i> <span data-i18n="flowctl.label.commandTimeoutMs"></span></label><input type="text" id="node-config-input-commandTimeoutMs" style="width:100px"></div>
+        <div class="form-row"><label for="node-config-input-connectTimeoutMs"><i class="fa fa-clock-o"></i> <span data-i18n="flowctl.label.connectTimeoutMs"></span></label><input type="text" id="node-config-input-connectTimeoutMs" style="width:100px"></div>
+        <div class="form-tips" data-i18n="flowctl.tips.eviction"></div>
+    </div>
+    <div id="flowctl-config-advanced-content" class="flowctl-config-tab" style="display:none">
+        <div class="form-row"><label for="node-config-input-keyPrefix"><i class="fa fa-key"></i> <span data-i18n="flowctl.label.keyPrefix"></span></label><input type="text" id="node-config-input-keyPrefix"></div>
+    </div>
+</script>
+
+<script type="text/html" data-template-name="redkern-flowctl-dedupe">
+    <div id="node-input-flowctl-problems" class="flowctl-problems" style="display:none"></div>
+    <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> <span data-i18n="flowctl.label.name"></span></label><input type="text" id="node-input-name"></div>
+    <div class="form-row"><label for="node-input-config"><i class="fa fa-database"></i> <span data-i18n="flowctl.label.config"></span></label><input type="text" id="node-input-config"></div>
+    <div class="form-row"><label for="node-input-key"><i class="fa fa-key"></i> <span data-i18n="flowctl.label.key"></span></label><input type="text" id="node-input-key" style="width:70%"><input type="hidden" id="node-input-keyType"></div>
+    <div class="form-row"><label for="node-input-limiter"><i class="fa fa-filter"></i> <span data-i18n="flowctl.label.limiter"></span></label><input type="text" id="node-input-limiter" data-i18n="[placeholder]flowctl.placeholder.limiter"></div>
+    <div class="form-row"><label for="node-input-mode"><i class="fa fa-cog"></i> <span data-i18n="flowctl.label.mode"></span></label>
+        <select id="node-input-mode"><option value="claim" data-i18n="flowctl.option.claim"></option><option value="simple" data-i18n="flowctl.option.simple"></option></select></div>
+    <div class="form-row"><label for="node-input-pendingTtlMs"><i class="fa fa-hourglass-half"></i> <span data-i18n="flowctl.label.pendingTtlMs"></span></label><input type="text" id="node-input-pendingTtlMs" style="width:140px"></div>
+    <div class="form-row"><label for="node-input-doneTtlMs"><i class="fa fa-hourglass-end"></i> <span data-i18n="flowctl.label.doneTtlMs"></span></label><input type="text" id="node-input-doneTtlMs" style="width:140px"></div>
+    <div class="form-row"><label for="node-input-onRedisDown"><i class="fa fa-random"></i> <span data-i18n="flowctl.label.onRedisDown"></span></label>
+        <select id="node-input-onRedisDown"><option value="config" data-i18n="flowctl.option.fromConfigClosed"></option><option value="fail-closed" data-i18n="flowctl.option.failClosed"></option><option value="fail-open" data-i18n="flowctl.option.failOpen"></option></select></div>
+</script>
+
+<script type="text/html" data-template-name="redkern-flowctl-commit">
+    <div id="node-input-flowctl-problems" class="flowctl-problems" style="display:none"></div>
+    <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> <span data-i18n="flowctl.label.name"></span></label><input type="text" id="node-input-name"></div>
+    <div class="form-row"><label for="node-input-config"><i class="fa fa-database"></i> <span data-i18n="flowctl.label.config"></span></label><input type="text" id="node-input-config"></div>
+    <div class="form-row"><label for="node-input-action"><i class="fa fa-check"></i> <span data-i18n="flowctl.label.action"></span></label>
+        <select id="node-input-action"><option value="done" data-i18n="flowctl.option.done"></option><option value="release" data-i18n="flowctl.option.releaseClaim"></option></select></div>
+    <div class="form-row"><label for="node-input-limiter"><i class="fa fa-filter"></i> <span data-i18n="flowctl.label.limiter"></span></label><input type="text" id="node-input-limiter" data-i18n="[placeholder]flowctl.placeholder.fromMsg"></div>
+    <div class="form-row"><label for="node-input-doneTtlMs"><i class="fa fa-hourglass-end"></i> <span data-i18n="flowctl.label.doneTtlMs"></span></label><input type="text" id="node-input-doneTtlMs" style="width:140px"></div>
+    <div class="form-row"><label for="node-input-onRedisDown"><i class="fa fa-random"></i> <span data-i18n="flowctl.label.onRedisDown"></span></label>
+        <select id="node-input-onRedisDown"><option value="config" data-i18n="flowctl.option.fromConfigClosed"></option><option value="fail-closed" data-i18n="flowctl.option.failClosed"></option><option value="fail-open" data-i18n="flowctl.option.failOpen"></option></select></div>
+</script>
+
+<script type="text/html" data-template-name="redkern-flowctl-limit">
+    <div id="node-input-flowctl-problems" class="flowctl-problems" style="display:none"></div>
+    <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> <span data-i18n="flowctl.label.name"></span></label><input type="text" id="node-input-name"></div>
+    <div class="form-row"><label for="node-input-config"><i class="fa fa-database"></i> <span data-i18n="flowctl.label.config"></span></label><input type="text" id="node-input-config"></div>
+    <div class="form-row"><label for="node-input-algorithm"><i class="fa fa-sliders"></i> <span data-i18n="flowctl.label.algorithm"></span></label>
+        <select id="node-input-algorithm"><option value="gcra" data-i18n="flowctl.option.gcra"></option><option value="window" data-i18n="flowctl.option.window"></option></select></div>
+    <div class="form-row flowctl-gcra"><label for="node-input-rate"><i class="fa fa-tachometer"></i> <span data-i18n="flowctl.label.rate"></span></label>
+        <input type="text" id="node-input-rate" style="width:80px"> <span data-i18n="flowctl.label.per"></span>
+        <input type="text" id="node-input-period" style="width:60px">
+        <select id="node-input-periodUnit" style="width:90px"><option value="s" data-i18n="flowctl.units.s"></option><option value="min" data-i18n="flowctl.units.min"></option><option value="h" data-i18n="flowctl.units.h"></option><option value="d" data-i18n="flowctl.units.d"></option></select></div>
+    <div class="form-row flowctl-gcra"><label for="node-input-burst"><i class="fa fa-bolt"></i> <span data-i18n="flowctl.label.burst"></span></label><input type="text" id="node-input-burst" style="width:80px"></div>
+    <div class="form-row node-input-windows-row flowctl-window"><label><i class="fa fa-calendar"></i> <span data-i18n="flowctl.label.windows"></span></label><ol id="node-input-windows-list"></ol></div>
+    <div class="form-row"><label for="node-input-scope"><i class="fa fa-globe"></i> <span data-i18n="flowctl.label.scope"></span></label>
+        <select id="node-input-scope"><option value="global" data-i18n="flowctl.option.global"></option><option value="key" data-i18n="flowctl.option.perKey"></option></select></div>
+    <div class="form-row flowctl-key"><label for="node-input-key"><i class="fa fa-key"></i> <span data-i18n="flowctl.label.key"></span></label><input type="text" id="node-input-key" style="width:70%"><input type="hidden" id="node-input-keyType"></div>
+    <div class="form-row"><label for="node-input-cost"><i class="fa fa-money"></i> <span data-i18n="flowctl.label.cost"></span></label><input type="text" id="node-input-cost" style="width:70%"><input type="hidden" id="node-input-costType"></div>
+    <div class="form-row"><label for="node-input-onLimit"><i class="fa fa-ban"></i> <span data-i18n="flowctl.label.onLimit"></span></label>
+        <select id="node-input-onLimit"><option value="drop" data-i18n="flowctl.option.drop"></option><option value="delay" data-i18n="flowctl.option.delay"></option><option value="error" data-i18n="flowctl.option.error"></option></select></div>
+    <div class="form-row flowctl-delay"><label for="node-input-maxWaitMs"><i class="fa fa-clock-o"></i> <span data-i18n="flowctl.label.maxWaitMs"></span></label><input type="text" id="node-input-maxWaitMs" style="width:100px"></div>
+    <div class="form-row flowctl-delay"><label for="node-input-maxHeld"><i class="fa fa-inbox"></i> <span data-i18n="flowctl.label.maxHeld"></span></label><input type="text" id="node-input-maxHeld" style="width:100px"></div>
+    <div class="form-row"><label for="node-input-consume"><i class="fa fa-minus-circle"></i> <span data-i18n="flowctl.label.consume"></span></label><input type="checkbox" id="node-input-consume" style="width:auto"></div>
+    <div class="form-row"><label for="node-input-limiter"><i class="fa fa-filter"></i> <span data-i18n="flowctl.label.limiter"></span></label><input type="text" id="node-input-limiter" data-i18n="[placeholder]flowctl.placeholder.limiter"></div>
+    <div class="form-row"><label for="node-input-onRedisDown"><i class="fa fa-random"></i> <span data-i18n="flowctl.label.onRedisDown"></span></label>
+        <select id="node-input-onRedisDown"><option value="config" data-i18n="flowctl.option.fromConfigOpen"></option><option value="fail-open" data-i18n="flowctl.option.failOpen"></option><option value="fail-closed" data-i18n="flowctl.option.failClosed"></option></select></div>
+</script>
+
+<script type="text/html" data-template-name="redkern-flowctl-acquire">
+    <div id="node-input-flowctl-problems" class="flowctl-problems" style="display:none"></div>
+    <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> <span data-i18n="flowctl.label.name"></span></label><input type="text" id="node-input-name"></div>
+    <div class="form-row"><label for="node-input-config"><i class="fa fa-database"></i> <span data-i18n="flowctl.label.config"></span></label><input type="text" id="node-input-config"></div>
+    <div class="form-row"><label for="node-input-limiter"><i class="fa fa-filter"></i> <span data-i18n="flowctl.label.limiter"></span></label><input type="text" id="node-input-limiter" data-i18n="[placeholder]flowctl.placeholder.limiter"></div>
+    <div class="form-row"><label for="node-input-max"><i class="fa fa-th"></i> <span data-i18n="flowctl.label.max"></span></label><input type="text" id="node-input-max" style="width:100px"></div>
+    <div class="form-row"><label for="node-input-leaseMs"><i class="fa fa-hourglass-half"></i> <span data-i18n="flowctl.label.leaseMs"></span></label><input type="text" id="node-input-leaseMs" style="width:120px"></div>
+    <div class="form-row"><label for="node-input-waitMs"><i class="fa fa-clock-o"></i> <span data-i18n="flowctl.label.waitMs"></span></label><input type="text" id="node-input-waitMs" style="width:120px"></div>
+    <div class="form-row"><label for="node-input-maxWaiting"><i class="fa fa-inbox"></i> <span data-i18n="flowctl.label.maxWaiting"></span></label><input type="text" id="node-input-maxWaiting" style="width:120px"></div>
+    <div class="form-row"><label for="node-input-maxHoldMs"><i class="fa fa-hourglass-end"></i> <span data-i18n="flowctl.label.maxHoldMs"></span></label><input type="text" id="node-input-maxHoldMs" style="width:120px"></div>
+    <div class="form-row"><label for="node-input-onRedisDown"><i class="fa fa-random"></i> <span data-i18n="flowctl.label.onRedisDown"></span></label>
+        <select id="node-input-onRedisDown"><option value="config" data-i18n="flowctl.option.fromConfigClosed"></option><option value="fail-closed" data-i18n="flowctl.option.failClosed"></option><option value="fail-open" data-i18n="flowctl.option.failOpen"></option></select></div>
+</script>
+
+<script type="text/html" data-template-name="redkern-flowctl-release">
+    <div id="node-input-flowctl-problems" class="flowctl-problems" style="display:none"></div>
+    <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> <span data-i18n="flowctl.label.name"></span></label><input type="text" id="node-input-name"></div>
+    <div class="form-row"><label for="node-input-config"><i class="fa fa-database"></i> <span data-i18n="flowctl.label.config"></span></label><input type="text" id="node-input-config"></div>
+    <div class="form-row"><label for="node-input-limiter"><i class="fa fa-filter"></i> <span data-i18n="flowctl.label.limiter"></span></label><input type="text" id="node-input-limiter" data-i18n="[placeholder]flowctl.placeholder.fromMsg"></div>
+    <div class="form-row"><label for="node-input-onRedisDown"><i class="fa fa-random"></i> <span data-i18n="flowctl.label.onRedisDown"></span></label>
+        <select id="node-input-onRedisDown"><option value="config" data-i18n="flowctl.option.fromConfigOpen"></option><option value="fail-open" data-i18n="flowctl.option.failOpen"></option><option value="fail-closed" data-i18n="flowctl.option.failClosed"></option></select></div>
+</script>
+
+<script type="text/html" data-template-name="redkern-flowctl-retry">
+    <div id="node-input-flowctl-problems" class="flowctl-problems" style="display:none"></div>
+    <div class="form-row"><ul id="flowctl-retry-tabs"></ul></div>
+    <div id="flowctl-retry-general-content" class="flowctl-retry-tab">
+        <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> <span data-i18n="flowctl.label.name"></span></label><input type="text" id="node-input-name"></div>
+        <div class="form-row"><label for="node-input-config"><i class="fa fa-database"></i> <span data-i18n="flowctl.label.config"></span></label><input type="text" id="node-input-config"></div>
+        <div class="form-row"><label for="node-input-limiter"><i class="fa fa-filter"></i> <span data-i18n="flowctl.label.limiter"></span></label><input type="text" id="node-input-limiter" data-i18n="[placeholder]flowctl.placeholder.limiter"></div>
+        <div class="form-row"><label for="node-input-maxAttempts"><i class="fa fa-repeat"></i> <span data-i18n="flowctl.label.maxAttempts"></span></label><input type="text" id="node-input-maxAttempts" style="width:80px"></div>
+        <div class="form-row"><label for="node-input-initialMs"><i class="fa fa-clock-o"></i> <span data-i18n="flowctl.label.initialMs"></span></label><input type="text" id="node-input-initialMs" style="width:120px"></div>
+        <div class="form-row"><label for="node-input-maxMs"><i class="fa fa-clock-o"></i> <span data-i18n="flowctl.label.maxMs"></span></label><input type="text" id="node-input-maxMs" style="width:120px"></div>
+        <div class="form-row"><label for="node-input-retryOn"><i class="fa fa-list"></i> <span data-i18n="flowctl.label.retryOn"></span></label><input type="text" id="node-input-retryOn"></div>
+    </div>
+    <div id="flowctl-retry-advanced-content" class="flowctl-retry-tab" style="display:none">
+        <div class="form-row"><label for="node-input-maxMsgBytes"><i class="fa fa-file-o"></i> <span data-i18n="flowctl.label.maxMsgBytes"></span></label><input type="text" id="node-input-maxMsgBytes" style="width:120px"></div>
+        <div class="form-row"><label for="node-input-visibilityMs"><i class="fa fa-eye-slash"></i> <span data-i18n="flowctl.label.visibilityMs"></span></label><input type="text" id="node-input-visibilityMs" style="width:120px"></div>
+        <div class="form-row"><label for="node-input-pollMs"><i class="fa fa-refresh"></i> <span data-i18n="flowctl.label.pollMs"></span></label><input type="text" id="node-input-pollMs" style="width:120px"></div>
+        <div class="form-row"><label for="node-input-batch"><i class="fa fa-cubes"></i> <span data-i18n="flowctl.label.batch"></span></label><input type="text" id="node-input-batch" style="width:120px"></div>
+        <div class="form-row"><label for="node-input-onRedisDown"><i class="fa fa-random"></i> <span data-i18n="flowctl.label.onRedisDown"></span></label>
+            <select id="node-input-onRedisDown"><option value="config" data-i18n="flowctl.option.fromConfigClosed"></option><option value="fail-closed" data-i18n="flowctl.option.failClosed"></option><option value="fail-open" data-i18n="flowctl.option.failOpenDlq"></option></select></div>
+    </div>
+</script>
+
+<script type="text/html" data-template-name="redkern-flowctl-meter">
+    <div id="node-input-flowctl-problems" class="flowctl-problems" style="display:none"></div>
+    <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> <span data-i18n="flowctl.label.name"></span></label><input type="text" id="node-input-name"></div>
+    <div class="form-row"><label for="node-input-config"><i class="fa fa-database"></i> <span data-i18n="flowctl.label.config"></span></label><input type="text" id="node-input-config"></div>
+    <div class="form-row"><label for="node-input-window"><i class="fa fa-clock-o"></i> <span data-i18n="flowctl.label.window"></span></label>
+        <select id="node-input-window"><option value="1s">1 s</option><option value="10s">10 s</option><option value="1min">1 min</option><option value="5min">5 min</option></select></div>
+    <div class="form-row"><label for="node-input-groupBy"><i class="fa fa-object-group"></i> <span data-i18n="flowctl.label.groupBy"></span></label><input type="text" id="node-input-groupBy" style="width:70%"><input type="hidden" id="node-input-groupByType"></div>
+    <div class="form-row"><label for="node-input-limiter"><i class="fa fa-filter"></i> <span data-i18n="flowctl.label.limiter"></span></label><input type="text" id="node-input-limiter" data-i18n="[placeholder]flowctl.placeholder.limiter"></div>
+    <div class="form-row"><label for="node-input-onRedisDown"><i class="fa fa-random"></i> <span data-i18n="flowctl.label.onRedisDown"></span></label>
+        <select id="node-input-onRedisDown"><option value="config" data-i18n="flowctl.option.fromConfigOpen"></option><option value="fail-open" data-i18n="flowctl.option.failOpen"></option></select></div>
+</script>
