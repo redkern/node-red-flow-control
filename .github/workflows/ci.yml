@@ -2,7 +2,9 @@ name: ci
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -37,3 +39,44 @@ jobs:
       - run: npm run check:pack
       - run: npm run check:editor
       - run: npx --yes node-red-dev validate
+
+  cluster:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Redis Cluster, 3 masters and 3 replicas
+        run: |
+          sudo apt-get update && sudo apt-get install -y redis-server
+          for p in 7001 7002 7003 7004 7005 7006; do
+            mkdir -p /tmp/rc/$p && (cd /tmp/rc/$p && redis-server --port $p --cluster-enabled yes --cluster-config-file nodes.conf --cluster-node-timeout 2000 --save '' --appendonly no --daemonize yes)
+          done
+          sleep 1
+          echo yes | redis-cli --cluster create 127.0.0.1:7001 127.0.0.1:7002 127.0.0.1:7003 127.0.0.1:7004 127.0.0.1:7005 127.0.0.1:7006 --cluster-replicas 1
+          sleep 2
+      - run: npm ci
+      - run: npm run test:integration
+        env:
+          REDKERN_TEST_REDIS_CLUSTER: 127.0.0.1:7001,127.0.0.1:7002,127.0.0.1:7003
+          REDKERN_TEST_REDIS_CTL: '1'
+
+  load:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    services:
+      redis:
+        image: redis:7.4
+        ports: ['6379:6379']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Acceptance load test, 10 minutes
+        run: npm run test:load
+        env:
+          REDKERN_TEST_REDIS: 127.0.0.1:6379
+          LOAD_DURATION_S: '600'

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.0-rc.1 - 2026-11-23
+
+Release candidate for a month in dev on copies of production flows.
+
+- Integration tests run on Redis Cluster too (3 masters, 3 replicas, `REDKERN_TEST_REDIS_CLUSTER`), including a forced failover of the master that owns the limiter slot.
+- Acceptance load test passed for 10 minutes: global 10/s, 3 → 6 pods, 6001 allowed of 6002 expected with `burst: 2`, p99 added latency 0.8 ms. With `burst: 1` throughput falls 1.1% short; see docs/spec.md D17.
+- The load test now offers exactly the target rate regardless of timer drift.
+- The acquire status and `redkern_flowctl_semaphore_in_use` refresh from Redis every 5 s, so releases on other pods show up.
+- CI: Redis Cluster job and a 10-minute load job on tags and manual runs.
+
 ## 1.0.0-beta.2 - 2026-11-23
 
 First implementation of the full specification (docs/spec.md), on `@redkern/node-red-kit` 1.2.0. Published as a GitHub Release tarball only; npm gets 1.0.0.

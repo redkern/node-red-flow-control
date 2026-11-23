@@ -1,8 +1,9 @@
 'use strict';
 
 /**
- * Integration tests on a real Redis 6.2+ (standalone). Set REDKERN_TEST_REDIS=host:port;
- * without it the suite is skipped. The Redis-down case needs REDKERN_TEST_REDIS_CTL=1 and
+ * Integration tests on a real Redis 6.2+. Standalone: REDKERN_TEST_REDIS=host:port.
+ * Cluster: REDKERN_TEST_REDIS_CLUSTER=host:port,host:port,... (all masters are paused in the
+ * outage case). Without either variable the suite is skipped. The Redis-down case needs REDKERN_TEST_REDIS_CTL=1 and
  * permission to run DEBUG SLEEP / CLIENT PAUSE on that Redis.
  */
 
@@ -17,13 +18,38 @@ const { createRedisBackend } = require('../../lib/backend.js');
 
 helper.init(require.resolve('node-red'));
 
+const clusterTarget = process.env.REDKERN_TEST_REDIS_CLUSTER;
 const target = process.env.REDKERN_TEST_REDIS;
 const [host, port] = (target || '127.0.0.1:6379').split(':');
-const skip = target ? false : 'REDKERN_TEST_REDIS is not set';
+const clusterNodes = clusterTarget ? clusterTarget.split(',').map((item) => {
+  const [h, p] = item.split(':');
+  return { host: h, port: Number(p) };
+}) : null;
+const skip = target || clusterTarget ? false : 'REDKERN_TEST_REDIS or REDKERN_TEST_REDIS_CLUSTER is not set';
+const mode = clusterNodes ? 'cluster' : 'standalone';
 const prefix = `itest:${process.pid}`;
 
 function config(id) {
-  return { id, type: 'redkern-flowctl-config', z: 'f1', redisHost: host, redisPort: Number(port), keyPrefix: prefix, commandTimeoutMs: 500 };
+  const base = { id, type: 'redkern-flowctl-config', z: 'f1', keyPrefix: prefix, commandTimeoutMs: 500 };
+  return clusterNodes
+    ? { ...base, redisMode: 'cluster', redisNodes: JSON.stringify(clusterNodes) }
+    : { ...base, redisHost: host, redisPort: Number(port) };
+}
+
+function newClient(options = {}) {
+  return clusterNodes
+    ? new Redis.Cluster(clusterNodes, { lazyConnect: true, ...options })
+    : new Redis({ host, port: Number(port), lazyConnect: true, ...options });
+}
+
+/** Connections to every master, for KEYS cleanup and CLIENT PAUSE. */
+async function masters() {
+  if (!clusterNodes) return [new Redis({ host, port: Number(port) })];
+  const cluster = newClient();
+  await cluster.connect();
+  const nodes = cluster.nodes('master').map((node) => new Redis({ host: node.options.host, port: node.options.port }));
+  await cluster.quit();
+  return nodes;
 }
 
 async function loadFlow(nodes) {
@@ -52,13 +78,14 @@ function collect(ids) {
 
 test.after(async () => {
   if (skip) return;
-  const client = new Redis({ host, port: Number(port) });
-  const keys = await client.keys(`${prefix}:*`);
-  if (keys.length) await client.del(...keys);
-  await client.quit();
+  for (const client of await masters()) {
+    const keys = await client.keys(`${prefix}:*`);
+    for (const key of keys) await client.del(key);
+    await client.quit();
+  }
 });
 
-test('FLC-CFG-1 FLC-CFG-5 kit shared client: dedupe, limit and acquire on real Redis, Lua with Redis TIME', { skip }, async () => {
+test(`FLC-CFG-1 FLC-CFG-5 (${mode}) kit shared client: dedupe, limit and acquire on real Redis, Lua with Redis TIME`, { skip }, async () => {
   await loadFlow([
     config('c1'), config('c2'),
     { id: 'd1', type: 'redkern-flowctl-dedupe', config: 'c1', limiter: 'it', key: 'payload', keyType: 'msg', wires: [['n'], ['dup']] },
@@ -147,8 +174,8 @@ test('FLC-RTY-2 retry queue on real Redis survives a redeploy', { skip }, async 
   }
 });
 
-test('FLC-MTR-1 meter script on real Redis aligns windows on Redis TIME', { skip }, async () => {
-  const client = new Redis({ host, port: Number(port), lazyConnect: true });
+test(`FLC-MTR-1 meter script on real Redis (${mode}) aligns windows on Redis TIME`, { skip }, async () => {
+  const client = newClient();
   await client.connect();
   try {
     const backend = createRedisBackend(client);
@@ -173,10 +200,10 @@ test('FLC-CFG-4 Redis paused: dedupe to catch, limit degraded; recovery without 
     { id: 'ctch', type: 'catch', scope: null, wires: [['caught']] },
     { id: 'n', type: 'helper' }, { id: 'ok', type: 'helper' }, { id: 'caught', type: 'helper' }
   ]);
-  const admin = new Redis({ host, port: Number(port) });
+  const admins = await masters();
   try {
     const out = collect(['n', 'ok', 'caught']);
-    await admin.client('PAUSE', 1500, 'ALL');
+    await Promise.all(admins.map((admin) => admin.client('PAUSE', 1500, 'ALL')));
     helper.getNode('d').receive({ payload: 'x1' });
     helper.getNode('l').receive({ payload: 'y1' });
     await waitFor(() => out.caught.length === 1 && out.ok.length === 1, 3000);
@@ -186,7 +213,7 @@ test('FLC-CFG-4 Redis paused: dedupe to catch, limit degraded; recovery without 
     helper.getNode('d').receive({ payload: 'x2' });
     await waitFor(() => out.n.length === 1, 3000);
   } finally {
-    await admin.quit();
+    for (const admin of admins) await admin.quit();
     await helper.unload();
   }
 });
@@ -213,5 +240,48 @@ test('FLC-CTL-1 reset-key on real Redis clears a frequency cap for one rider', {
   } finally {
     await helper.unload();
     helper.settings({});
+  }
+});
+
+test('FLC-CFG-4 (cluster) failover of the master that owns the limiter slot: nodes keep working without redeploy', {
+  skip: skip || (clusterNodes && process.env.REDKERN_TEST_REDIS_CTL ? false : 'needs REDKERN_TEST_REDIS_CLUSTER and REDKERN_TEST_REDIS_CTL')
+}, async () => {
+  const limiter = `fo-${process.pid}`;
+  await loadFlow([
+    config('c1'),
+    { id: 'd', type: 'redkern-flowctl-dedupe', config: 'c1', limiter, key: 'payload', keyType: 'msg', mode: 'simple', wires: [['n'], ['dup']] },
+    { id: 'ctch', type: 'catch', scope: null, wires: [['caught']] },
+    { id: 'n', type: 'helper' }, { id: 'dup', type: 'helper' }, { id: 'caught', type: 'helper' }
+  ]);
+  const cluster = newClient();
+  await cluster.connect();
+  try {
+    const out = collect(['n', 'dup', 'caught']);
+    const slot = Number(await cluster.cluster('KEYSLOT', `{${limiter}}`));
+    const shards = await cluster.cluster('SHARDS');
+    const shard = shards.find((entry) => {
+      const ranges = entry[1];
+      for (let i = 0; i < ranges.length; i += 2) if (slot >= ranges[i] && slot <= ranges[i + 1]) return true;
+      return false;
+    });
+    const nodes = shard[3].map((fields) => Object.fromEntries(fields.reduce((pairs, value, index, list) => (index % 2 ? pairs : [...pairs, [value, list[index + 1]]]), [])));
+    const replica = nodes.find((node) => node.role === 'replica' && node.health === 'online');
+    assert.ok(replica, 'the shard has an online replica');
+    let sent = 0;
+    const timer = setInterval(() => { helper.getNode('d').receive({ payload: `e-${sent}` }); sent += 1; }, 50);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const admin = new Redis({ host: replica.ip, port: replica.port });
+    await admin.cluster('FAILOVER', 'FORCE');
+    await admin.quit();
+    await new Promise((resolve) => setTimeout(resolve, 4000));
+    const before = out.n.length;
+    await waitFor(() => out.n.length > before + 10, 5000);
+    clearInterval(timer);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.equal(out.dup.length, 0, 'no unique event became a duplicate');
+    assert.equal(out.n.length + out.caught.length, sent, 'every msg went to new or, during the switch, to catch');
+  } finally {
+    await cluster.quit();
+    await helper.unload();
   }
 });

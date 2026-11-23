@@ -48,8 +48,6 @@ async function main() {
 
   await new Promise((resolve) => {
     const tickMs = 2;
-    const perTick = offered / (1000 / tickMs);
-    let carry = 0;
     const timer = setInterval(async () => {
       const now = Date.now();
       if (!scaled && now >= half) {
@@ -62,9 +60,8 @@ async function main() {
         resolve();
         return;
       }
-      carry += perTick;
-      const count = Math.floor(carry);
-      carry -= count;
+      // Catch up with the wall clock, so timer drift does not lower the offered rate.
+      const count = Math.floor((offered * (now - started)) / 1000) - sent;
       for (let i = 0; i < count; i += 1) {
         const target = pods[sent % pods.length];
         sent += 1;
