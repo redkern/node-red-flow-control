@@ -18,13 +18,15 @@ const [host, port] = (process.env.REDKERN_TEST_REDIS || '127.0.0.1:6379').split(
 const durationS = Number(process.env.LOAD_DURATION_S || 600);
 const offered = Number(process.env.LOAD_RATE || 1000);
 const rate = Number(process.env.LOAD_LIMIT || 10);
-// burst 1 loses a slot whenever no msg arrives exactly at it (about gap/2 per slot);
-// burst 2 absorbs arrival jitter, so the allowed total is rate × T + burst.
-const burst = Number(process.env.LOAD_BURST || 2);
+// Default is the node's auto burst (FLC-LIM-1); LOAD_BURST=1 shows the slots a fixed
+// burst 1 loses to arrival jitter. The allowed total is rate × T + burst.
+const { autoBurst } = require('../lib/format.js');
+const burst = Number(process.env.LOAD_BURST || autoBurst(rate, 1000));
 const key = `load:{global-${process.pid}}:gcra:global`;
 
 async function pod() {
-  const client = new Redis({ host, port: Number(port), lazyConnect: true, enableOfflineQueue: false, enableAutoPipelining: true });
+  const client = new Redis({ host, port: Number(port), lazyConnect: true, enableOfflineQueue: false, enableAutoPipelining: true, retryStrategy: () => null });
+  client.on('error', () => {});
   await client.connect();
   return { client, coord: createCoord(client) };
 }

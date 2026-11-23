@@ -212,3 +212,41 @@ test('FLC-LIM-4 window list validation: 1..4 windows, distinct, at most 30 days'
   assert.throws(() => parseWindows([{ limit: 1, period: 31, unit: 'd' }]), /30 days/);
   assert.throws(() => parseWindows([{ limit: 1001, period: 1, unit: 'h' }]), /1\.\.1000/);
 });
+
+test('FLC-LIM-1 auto burst absorbs 50 ms of jitter; slots of 1 s and longer get burst 1; a number is kept', async () => {
+  const { autoBurst } = require('../../lib/format.js');
+  assert.equal(autoBurst(10, 1000), 2);
+  assert.equal(autoBurst(500, 1000), 26);
+  assert.equal(autoBurst(1000, 1000), 51);
+  assert.equal(autoBurst(1, 1000), 1);
+  assert.equal(autoBurst(3, 86400000), 1);
+  const backend = createFakeBackend({ clock: fixedClock() });
+  const ctx = await load([
+    limitNode({ algorithm: 'gcra', rate: 10, period: 1, periodUnit: 's', burst: '', scope: 'global' }),
+    { ...limitNode({ algorithm: 'gcra', rate: 10, period: 1, periodUnit: 's', burst: 1, scope: 'global' }), id: 'fixedNode', limiter: 'fixed' },
+    ...outputs
+  ], { backend });
+  try {
+    const out = collect(['ok', 'limited']);
+    for (let i = 0; i < 3; i += 1) ctx.helper.getNode('lim').receive({ payload: `auto-${i}` });
+    assert.ok(ctx.helper.getNode('fixedNode'), 'fixed exists');
+    for (let i = 0; i < 3; i += 1) ctx.helper.getNode('fixedNode').receive({ payload: `fixed-${i}` });
+    await waitFor(() => out.ok.length + out.limited.length === 6);
+    assert.equal(out.ok.filter((msg) => msg.payload.startsWith('auto')).length, 2, 'auto burst 2 at 10/s');
+    assert.equal(out.ok.filter((msg) => msg.payload.startsWith('fixed')).length, 1, 'saved burst 1 is kept');
+  } finally {
+    await ctx.unload();
+  }
+});
+
+test('FLC-LIM-2 cost above burst goes to catch with FLC_COST_INVALID', async () => {
+  const ctx = await load([limitNode({ algorithm: 'gcra', rate: 10, period: 1, periodUnit: 's', burst: '', cost: '5', costType: 'num' }), ...outputs]);
+  try {
+    const out = collect(['caught']);
+    ctx.helper.getNode('lim').receive({ payload: 1 });
+    await waitFor(() => out.caught.length === 1);
+    assert.equal(out.caught[0].error.code, 'FLC_COST_INVALID');
+  } finally {
+    await ctx.unload();
+  }
+});

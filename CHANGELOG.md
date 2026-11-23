@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-rc.2 - 2026-11-23
+
+- FLC-LIM-1: the GCRA burst defaults to auto, `1 + ceil(50 ms / step)`, and to 1 when a slot is 1 s or longer. A fixed burst 1 lost every slot that no msg reached exactly on time: 1.1% at 10/s, about a third at 500/s. Flows saved with a number keep it; an empty field means auto. The editor shows the computed value.
+- A cost above the burst or above the smallest window limit goes to catch with `FLC_COST_INVALID` instead of a kit argument error.
+- Help and README: `rate × T + burst` bound for GCRA; hard provider limits go to the window algorithm.
+- The load test uses the auto burst by default and fails fast when Redis is unreachable.
+
 ## 1.0.0-rc.1 - 2026-11-23
 
 Release candidate for a month in dev on copies of production flows.

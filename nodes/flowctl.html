@@ -76,6 +76,12 @@
         const parts = key.split(".");
         return parts[parts.length - 1] || "key";
     }
+    /** Same rule as lib/format.js autoBurst: 50 ms of jitter, burst 1 for steps of 1 s and longer. */
+    function autoBurst(rate, period, periodUnit) {
+        const step = (Number(period) * (UNIT_MS[periodUnit] || 1000)) / Number(rate);
+        if (!(step > 0) || !isFinite(step)) return 1;
+        return step >= 1000 ? 1 : 1 + Math.ceil(50 / step);
+    }
     function unit(u) { return u === "min" ? "min" : u; }
     function nodeIcon(name) { return "redkern-flowctl-" + name + ".svg"; }
     function base(def) {
@@ -159,7 +165,7 @@
             rate: { value: 10, validate: intIn(1, 1000000) },
             period: { value: 1, validate: intIn(1, 100000) },
             periodUnit: { value: "s" },
-            burst: { value: 1, validate: intIn(1, 1000000) },
+            burst: { value: "", validate: optionalInt(1, 1000000) },
             windows: { value: [{ limit: 3, period: 24, unit: "h" }], validate: function (v) {
                 if (this.algorithm !== "window") return true;
                 if (!Array.isArray(v) || v.length < 1 || v.length > 4) return false;
@@ -219,6 +225,13 @@
                 const addButton = $("#node-input-windows-list").closest(".red-ui-editableList").find(".red-ui-editableList-addButton");
                 addButton.toggle(list.editableList("length") < 4);
             }
+            function showAuto() {
+                const value = autoBurst($("#node-input-rate").val(), $("#node-input-period").val(), $("#node-input-periodUnit").val());
+                $("#node-input-burst-auto").text($("#node-input-burst").val() === "" ? t("label.autoBurst", { burst: value }) : "");
+            }
+            $("#node-input-rate, #node-input-period, #node-input-burst").on("input change", showAuto);
+            $("#node-input-periodUnit").on("change", showAuto);
+            showAuto();
             $("#node-input-algorithm, #node-input-scope, #node-input-onLimit").on("change", sync);
             list.on("change", sync);
             sync();
@@ -429,6 +442,7 @@
     .redkern-flowctl-rule, .redkern-flowctl-metric, .redkern-flowctl-holder { font-size: 12px; color: var(--red-ui-secondary-text-color); }
     .redkern-flowctl-holder { display: flex; justify-content: space-between; align-items: center; }
     .redkern-flowctl-empty { padding: 12px; color: var(--red-ui-secondary-text-color); }
+    .flowctl-hint { color: var(--red-ui-secondary-text-color); font-size: 12px; }
     .flowctl-problems { color: var(--red-ui-text-color-warning, #b57400); margin-bottom: 10px; }
 </style>
 
@@ -495,7 +509,7 @@
         <input type="text" id="node-input-rate" style="width:80px"> <span data-i18n="flowctl.label.per"></span>
         <input type="text" id="node-input-period" style="width:60px">
         <select id="node-input-periodUnit" style="width:90px"><option value="s" data-i18n="flowctl.units.s"></option><option value="min" data-i18n="flowctl.units.min"></option><option value="h" data-i18n="flowctl.units.h"></option><option value="d" data-i18n="flowctl.units.d"></option></select></div>
-    <div class="form-row flowctl-gcra"><label for="node-input-burst"><i class="fa fa-bolt"></i> <span data-i18n="flowctl.label.burst"></span></label><input type="text" id="node-input-burst" style="width:80px"></div>
+    <div class="form-row flowctl-gcra"><label for="node-input-burst"><i class="fa fa-bolt"></i> <span data-i18n="flowctl.label.burst"></span></label><input type="text" id="node-input-burst" style="width:80px" data-i18n="[placeholder]flowctl.placeholder.auto"> <span id="node-input-burst-auto" class="flowctl-hint"></span></div>
     <div class="form-row node-input-windows-row flowctl-window"><label><i class="fa fa-calendar"></i> <span data-i18n="flowctl.label.windows"></span></label><ol id="node-input-windows-list"></ol></div>
     <div class="form-row"><label for="node-input-scope"><i class="fa fa-globe"></i> <span data-i18n="flowctl.label.scope"></span></label>
         <select id="node-input-scope"><option value="global" data-i18n="flowctl.option.global"></option><option value="key" data-i18n="flowctl.option.perKey"></option></select></div>

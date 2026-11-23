@@ -47,7 +47,8 @@
       "redisTls": "TLS",
       "commandTimeoutMs": "Command timeout (ms)",
       "connectTimeoutMs": "Connect timeout (ms)",
-      "keyPrefix": "Key prefix"
+      "keyPrefix": "Key prefix",
+      "autoBurst": "auto: __burst__ (50 ms jitter)"
     },
     "option": {
       "standalone": "standalone",
@@ -78,7 +79,8 @@
     },
     "placeholder": {
       "limiter": "node id",
-      "fromMsg": "from msg.redkern.flowctl"
+      "fromMsg": "from msg.redkern.flowctl",
+      "auto": "auto"
     },
     "tabs": {
       "general": "General",

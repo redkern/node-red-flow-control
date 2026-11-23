@@ -70,8 +70,11 @@
         </li>
     </ol>
     <h3>Details</h3>
-    <p><i>GCRA</i> gives an even flow of N per period with a burst. <i>window</i> is a sliding window "no more than N in the last T" for N up to 1000;
-    up to four windows are checked and spent together, for example 1 per 4 hours and 3 per 24 hours.</p>
+    <p><i>GCRA</i> gives an even flow of N per period: in any interval T at most <code>rate × T + burst</code> messages pass.
+    Empty <i>Burst</i> means auto: enough to absorb 50 ms of arrival jitter (2 at 10/s, 26 at 500/s), and 1 when a slot is a second or longer.
+    With burst 1 at high rates a slot that no msg reaches exactly on time is lost; at 500/s that is about a third of the throughput.</p>
+    <p><i>window</i> is a sliding window "no more than N in the last T" for N up to 1000 and never lets more through;
+    use it for hard provider limits. Up to four windows are checked and spent together, for example 1 per 4 hours and 3 per 24 hours.</p>
     <p>Over the limit: <i>drop</i> sends to the second output, <i>delay</i> holds the msg in this pod's memory until a slot (at most <i>Max wait</i> and <i>Max held</i>),
     <i>error</i> sends to catch with <code>FLC_LIMITED</code>. For longer delays use <code>@redkern/node-red-jobs</code>.</p>
     <p>Limits change only through a deploy; the msg cannot override them. <i>Consume</i> off only checks the window, so a second node can spend after the expensive call succeeds.</p>

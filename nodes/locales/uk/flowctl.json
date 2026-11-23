@@ -47,7 +47,8 @@
       "redisTls": "TLS",
       "commandTimeoutMs": "Таймаут команди (мс)",
       "connectTimeoutMs": "Таймаут з'єднання (мс)",
-      "keyPrefix": "Префікс ключів"
+      "keyPrefix": "Префікс ключів",
+      "autoBurst": "авто: __burst__ (джитер 50 мс)"
     },
     "option": {
       "standalone": "standalone",
@@ -78,7 +79,8 @@
     },
     "placeholder": {
       "limiter": "ID ноди",
-      "fromMsg": "з msg.redkern.flowctl"
+      "fromMsg": "з msg.redkern.flowctl",
+      "auto": "авто"
     },
     "tabs": {
       "general": "Основне",

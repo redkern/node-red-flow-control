@@ -65,7 +65,8 @@ The guarantee is "once in normal operation", not exactly-once: a pod that dies b
 
 ## Rate limit and frequency cap
 
-- **GCRA**: N per second, minute, hour or day with a burst. With `burst: 1` a slot that no msg reaches exactly on time is lost, so throughput can fall short by about 1%; use `burst` of 2 or more where throughput must be exact.
+- **GCRA**: an even flow of N per second, minute, hour or day; in any interval T at most `rate × T + burst` messages pass. Leave **Burst** empty for auto: `1 + ceil(50 ms / step)` absorbs 50 ms of arrival jitter (2 at 10/s, 26 at 500/s), and slots of 1 s or longer get 1. A fixed `burst: 1` loses every slot no msg reaches exactly on time: about 1% at 10/s, about a third at 500/s (load test, docs/spec.md D17).
+- **Hard provider limits** ("never more than N per T"): use **window**, which never lets more through, for N up to 1000.
 - **window**: "no more than N in the last T" for N up to 1000. Up to four windows are checked and spent in one script, for example 1 per 4 h and 3 per 24 h. `retryAfterMs` is the time until the oldest entry of the tightest window leaves.
 - **Over limit**: drop to `limited`, delay in this pod's memory (at most **Max wait** and **Max held**; held messages leave through `limited` with `reason: shutdown` on redeploy), or error to catch with `FLC_LIMITED`. For longer delays use `@redkern/node-red-jobs`.
 - **Consume** off only checks the window; a second node with consume on spends after the expensive call succeeds.
