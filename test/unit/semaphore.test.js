@@ -17,7 +17,7 @@ test('FLC-SEM-1 FLC-SEM-2 three slots across three pods, 30 concurrent requests:
   const backend = createFakeBackend();
   const ctx = await load([acquire('a1', { waitMs: 5000 }), acquire('a2', { waitMs: 5000 }), acquire('a3', { waitMs: 5000 }), release, ...outputs], { backend });
   try {
-    const out = collect(['got', 'timeout']);
+    const out = collect(['got', 'timeout', 'released']);
     let inWork = 0;
     let peak = 0;
     const fences = new Set();
@@ -29,6 +29,7 @@ test('FLC-SEM-1 FLC-SEM-2 three slots across three pods, 30 concurrent requests:
     });
     for (let i = 0; i < 30; i += 1) ctx.helper.getNode(`a${(i % 3) + 1}`).receive({ payload: i });
     await waitFor(() => out.got.length === 30, 10000);
+    await waitFor(() => out.released.length === 30, 5000);
     assert.ok(peak <= 3, `peak ${peak}`);
     assert.equal(fences.size, 30, 'fencing token increases per acquire');
     assert.equal(out.timeout.length, 0);
