@@ -27,15 +27,35 @@ function loadEditor(nodes) {
     },
     nodes: {
       registerType: (type, def) => { defs[type] = def; },
-      eachNode: (fn) => nodes.forEach(fn)
+      eachNode: (fn) => nodes.forEach(fn),
+      node: (id) => nodes.find((n) => n.id === id) || null
     },
     validators: { number: () => () => true, regex: (re) => (v) => re.test(v) },
     events: { on: (name, fn) => { (events[name] ||= []).push(fn); } },
-    sidebar: { addTab: (tab) => tabs.push(tab) }
+    sidebar: { addTab: (tab) => tabs.push(tab) },
+    actions: { add: (name, fn) => { actions[name] = fn; } },
+    view: {
+      selection: () => ({ nodes: selected }), reveal: (id) => revealed.push(id), select: (id) => { selected = nodes.filter((n) => n.id === id); },
+      redraw: () => {}, annotations: { register: (id, opts) => { annotations[id] = opts; } }
+    },
+    contextMenu: { show: (opts) => menus.push(opts) },
+    notify: (text) => notes.push(text)
   };
+  const annotations = {};
+  const menus = [];
+  const actions = {};
+  const revealed = [];
+  const notes = [];
+  let selected = [];
   const $ = () => new Proxy(function () {}, { get: () => $ , apply: () => $() });
-  vm.runInNewContext(script, { RED, $, console });
-  return { defs, events, tabs };
+  const document = {
+    createElementNS: () => ({
+      listeners: {}, children: [], setAttribute() {}, appendChild(child) { this.children.push(child); },
+      addEventListener(name, fn) { this.listeners[name] = fn; }
+    })
+  };
+  vm.runInNewContext(script, { RED, $, console, setTimeout, document });
+  return { defs, events, tabs, actions, revealed, notes, annotations, menus, select: (id) => { selected = nodes.filter((n) => n.id === id); } };
 }
 
 function node(type, extra) {
@@ -114,4 +134,173 @@ test('FLC-UI-4 status texts fit 20 characters with typical numbers', () => {
   ];
   for (const text of samples) assert.ok(text.length <= 20, `${text} (${text.length})`);
   assert.equal(Object.keys(FALLBACK).sort().join(), Object.keys(catalog.flowctl.status).sort().join(), 'catalog and fallback agree');
+});
+
+test('FLC-UI-5 reveal-linked jumps like a link call: dedupe to commit and back, across tabs, cycling', () => {
+  const dedupe = node('redkern-flowctl-dedupe', { id: 'd', limiter: 'trip' });
+  const commitDone = node('redkern-flowctl-commit', { id: 'c1', limiter: 'trip' });
+  const commitFromMsg = node('redkern-flowctl-commit', { id: 'c2', limiter: '' });
+  const otherTab = node('redkern-flowctl-commit', { id: 'c3', limiter: 'trip', z: 'tab2' });
+  const foreign = node('redkern-flowctl-commit', { id: 'c4', limiter: 'other' });
+  const shared = node('redkern-flowctl-dedupe', { id: 'd2', limiter: 'trip', z: 'tab2' });
+  const editor = loadEditor([dedupe, commitDone, commitFromMsg, otherTab, foreign, shared]);
+  const reveal = editor.actions['redkern-flowctl:reveal-linked'];
+  assert.equal(typeof reveal, 'function');
+  editor.select('d');
+  for (let i = 0; i < 5; i += 1) reveal();
+  assert.deepEqual(editor.revealed, ['c1', 'c2', 'c3', 'd2', 'd'], 'same tab pair first, then commit from msg, other tab, shared state, back to start');
+  editor.select('c1');
+  reveal();
+  assert.equal(editor.revealed.at(-1), 'd', 'from a commit to its dedupe');
+  assert.ok(!editor.revealed.includes('c4'), 'a commit of another limiter is not linked');
+  const acquire = node('redkern-flowctl-acquire', { id: 'a', limiter: '' });
+  const release = node('redkern-flowctl-release', { id: 'r', limiter: '' });
+  const lonely = node('redkern-flowctl-limit', { id: 'l', limiter: '' });
+  const sem = loadEditor([acquire, release, lonely]);
+  sem.select('r');
+  sem.actions['redkern-flowctl:reveal-linked']();
+  assert.deepEqual(sem.revealed, ['a'], 'release without limiter pairs with the acquire on its tab (limiter = node ID)');
+  sem.select('l');
+  sem.actions['redkern-flowctl:reveal-linked']();
+  assert.deepEqual(sem.revealed, ['a']);
+  assert.equal(sem.notes.length, 1, 'nothing linked: a notice, no jump');
+});
+
+test('FLC-UI-5 link badge on the node: shown only when linked, click jumps or offers a menu', () => {
+  const dedupe = node('redkern-flowctl-dedupe', { id: 'd', limiter: 'trip', name: '<b>trip</b>' });
+  const commit = node('redkern-flowctl-commit', { id: 'c', limiter: 'trip' });
+  const lonely = node('redkern-flowctl-limit', { id: 'l', limiter: '' });
+  const config = { id: 'cfg', type: 'redkern-flowctl-config' };
+  const one = loadEditor([dedupe, commit, lonely, config]);
+  const badge = one.annotations['redkern-flowctl-linked'];
+  assert.equal(badge.type, 'badge');
+  assert.equal(badge.filter(config), false, 'no badge on the config node');
+  assert.equal(badge.filter(dedupe), true);
+  assert.equal(badge.show(dedupe), true);
+  assert.equal(badge.show(lonely), false, 'nothing linked, no badge');
+  assert.match(badge.tooltip(dedupe), /1/);
+  const click = { clientX: 10, clientY: 20, preventDefault() {}, stopPropagation() { this.stopped = true; } };
+  const el = badge.element(dedupe);
+  el.listeners.mousedown(click);
+  assert.ok(click.stopped, 'the canvas does not drag or select the node');
+  el.listeners.mouseup(click);
+  assert.deepEqual(one.revealed, ['c'], 'one linked node: straight jump');
+
+  const second = node('redkern-flowctl-commit', { id: 'c2', limiter: 'trip', z: 'tab2' });
+  const many = loadEditor([dedupe, commit, second]);
+  many.annotations['redkern-flowctl-linked'].element(dedupe).listeners.mouseup(click);
+  assert.equal(many.revealed.length, 0);
+  assert.equal(many.menus.length, 1);
+  assert.equal(many.menus[0].options.length, 3, 'several linked nodes: a menu, same tab first, a separator before the other tab');
+  assert.equal(many.menus[0].options[1], null);
+  assert.match(many.menus[0].options[2].label, /^tab2 .*\|.* redkern-flowctl-commit$/, 'flow | node');
+  many.menus[0].options[2].onselect();
+  assert.deepEqual(many.revealed, ['c2']);
+  const back = many.annotations['redkern-flowctl-linked'].element(commit);
+  back.listeners.mouseup(click);
+  assert.ok(many.menus[1].options.some((o) => o && o.label.endsWith('&lt;b&gt;trip&lt;/b&gt;')), 'labels are escaped');
+});
+
+test('FLC-UI-5 core link call gets the badge: jumps to its static link in target', () => {
+  const linkIn = { id: 'in1', type: 'link in', z: 'tab2', name: 'bonus handler' };
+  const call = { id: 'lc', type: 'link call', z: 'tab1', linkType: 'static', links: ['in1'] };
+  const dynamic = { id: 'ld', type: 'link call', z: 'tab1', linkType: 'dynamic', links: [] };
+  const broken = { id: 'lb', type: 'link call', z: 'tab1', linkType: 'static', links: ['gone'] };
+  const editor = loadEditor([linkIn, call, dynamic, broken]);
+  const badge = editor.annotations['redkern-flowctl-linked'];
+  assert.equal(badge.filter(call), true);
+  assert.equal(badge.show(call), true);
+  assert.equal(badge.show(dynamic), false, 'dynamic target comes from msg: no badge');
+  assert.equal(badge.show(broken), false, 'missing target: no badge');
+  assert.match(badge.tooltip(call), /bonus handler/);
+  const click = { clientX: 0, clientY: 0, preventDefault() {}, stopPropagation() {} };
+  badge.element(call).listeners.mouseup(click);
+  assert.deepEqual(editor.revealed, ['in1']);
+  assert.equal(editor.menus.length, 0);
+  editor.select('lc');
+  editor.actions['redkern-flowctl:reveal-linked']();
+  assert.deepEqual(editor.revealed, ['in1', 'in1'], 'the editor action works on a link call too');
+  editor.select('in1');
+  editor.actions['redkern-flowctl:reveal-linked']();
+  assert.deepEqual(editor.revealed, ['in1', 'in1', 'lc'], 'again on the link in: back to the link call');
+});
+
+test('FLC-UI-5 core link in gets the badge: count of callers, menu grouped by tab', () => {
+  const target = { id: 'in1', type: 'link in', z: 'tab1', name: 'bonus handler', links: ['out1'] };
+  const out1 = { id: 'out1', type: 'link out', z: 'tab1', name: 'from rider', mode: 'link', links: ['in1'] };
+  const outOnlyInTarget = { id: 'out2', type: 'link out', z: 'tab3', name: 'legacy', mode: 'link', links: [] };
+  target.links.push('out2');
+  const returnOut = { id: 'ret', type: 'link out', z: 'tab1', mode: 'return', links: ['in1'] };
+  const callB = { id: 'cb', type: 'link call', z: 'tab2', name: 'b call', linkType: 'static', links: ['in1'] };
+  const callA = { id: 'ca', type: 'link call', z: 'tab2', name: 'a call', linkType: 'static', links: ['in1'] };
+  const callHere = { id: 'ch', type: 'link call', z: 'tab1', name: 'here', linkType: 'static', links: ['in1'] };
+  const dynamic = { id: 'cd', type: 'link call', z: 'tab1', linkType: 'dynamic', links: [] };
+  const unused = { id: 'in2', type: 'link in', z: 'tab1', links: [] };
+  const editor = loadEditor([target, out1, outOnlyInTarget, returnOut, callB, callA, callHere, dynamic, unused]);
+  const badge = editor.annotations['redkern-flowctl-linked'];
+  assert.equal(badge.filter(target), true);
+  assert.equal(badge.show(target), true);
+  assert.equal(badge.show(unused), false, 'nobody calls it: no badge');
+  assert.match(badge.tooltip(target), /5/);
+  const el = badge.element(target);
+  assert.equal(el.children.length, 3, 'icon and a count');
+  assert.equal(el.children[2].textContent, '5');
+  assert.equal(badge.refresh(target), false, 'count unchanged: no rebuild');
+  const click = { clientX: 0, clientY: 0, preventDefault() {}, stopPropagation() {} };
+  el.listeners.mouseup(click);
+  const options = editor.menus[0].options;
+  const labels = [...options].map((o) => (o === null ? '|' : o.label.replace(/<[^>]+>/g, '')));
+  assert.deepEqual(labels, ['tab1 | from rider', 'tab1 | here', '|', 'tab2 | a call', 'tab2 | b call', '|', 'tab3 | legacy'], 'flow | node, this tab first, separators between tabs, sorted');
+  assert.equal(options[3].icon, 'fa fa-share', 'link call icon');
+  assert.equal(options[6].icon, 'fa fa-sign-out', 'link out icon');
+  options[3].onselect();
+  assert.deepEqual(editor.revealed, ['ca']);
+
+  const single = { id: 'in3', type: 'link in', z: 'tab1', links: [] };
+  const onlyCall = { id: 'oc', type: 'link call', z: 'tab2', linkType: 'static', links: ['in3'] };
+  const one = loadEditor([single, onlyCall]);
+  const oneBadge = one.annotations['redkern-flowctl-linked'];
+  const oneEl = oneBadge.element(single);
+  assert.equal(oneEl.children.length, 2, 'one caller: no count');
+  oneEl.listeners.mouseup(click);
+  assert.deepEqual(one.revealed, ['oc'], 'one caller: straight jump');
+});
+
+test('FLC-UI-5 texts fall back to English when the editor has an older catalog', () => {
+  const linkIn = { id: 'in1', type: 'link in', z: 'tab1', links: [] };
+  const a = { id: 'a', type: 'link call', z: 'tab1', linkType: 'static', links: ['in1'] };
+  const b = { id: 'b', type: 'link call', z: 'tab1', linkType: 'static', links: ['in1'] };
+  const saved = catalog.flowctl.linked;
+  delete catalog.flowctl.linked;
+  try {
+    const editor = loadEditor([linkIn, a, b]);
+    const badge = editor.annotations['redkern-flowctl-linked'];
+    assert.equal(badge.tooltip(linkIn), '2 incoming, click to pick', 'no raw key like flowctl.linked.callers');
+  } finally {
+    catalog.flowctl.linked = saved;
+  }
+});
+
+test('FLC-UI-5 core link out gets the badge: its link in targets, count and menu by flow', () => {
+  const inA = { id: 'inA', type: 'link in', z: 'tab1', name: 'here', links: ['out'] };
+  const inB = { id: 'inB', type: 'link in', z: 'tab2', name: 'bonuses', links: [] };
+  const inC = { id: 'inC', type: 'link in', z: 'tab3', name: 'push', links: ['out'] };
+  const out = { id: 'out', type: 'link out', z: 'tab1', mode: 'link', links: ['inA', 'inB'] };
+  const single = { id: 'one', type: 'link out', z: 'tab1', mode: 'link', links: ['inB'] };
+  const ret = { id: 'ret', type: 'link out', z: 'tab1', mode: 'return', links: [] };
+  const editor = loadEditor([inA, inB, inC, out, single, ret]);
+  const badge = editor.annotations['redkern-flowctl-linked'];
+  assert.equal(badge.filter(out), true);
+  assert.equal(badge.show(ret), false, 'return mode goes back to the caller: no badge');
+  assert.match(badge.tooltip(out), /3 targets/);
+  assert.match(badge.tooltip(single), /Go to bonuses/);
+  const el = badge.element(out);
+  assert.equal(el.children[2].textContent, '3', 'targets from both sides of the link, counted once');
+  const click = { clientX: 0, clientY: 0, preventDefault() {}, stopPropagation() {} };
+  el.listeners.mouseup(click);
+  const labels = [...editor.menus[0].options].map((o) => (o === null ? '|' : o.label.replace(/<[^>]+>/g, '')));
+  assert.deepEqual(labels, ['tab1 | here', '|', 'tab2 | bonuses', '|', 'tab3 | push']);
+  assert.equal(editor.menus[0].options[0].icon, 'fa fa-sign-in');
+  badge.element(single).listeners.mouseup(click);
+  assert.deepEqual(editor.revealed, ['inB'], 'one target: straight jump');
 });

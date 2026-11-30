@@ -102,7 +102,8 @@ Rate limit і msg rate раніше планувалися у scheduler; вон�
 - FLC-UI-1. Підпис ноди за замовчуванням описує правило людською мовою з каталогу повідомлень (en-US і uk): `3 / rider / 24h`, `snowflake · 3`, `push · 5x exp`. Діалоги на стандартних віджетах Node-RED і TypedInput.
 - FLC-UI-2. Перевірки до деплою: claim без commit, acquire без release з тим самим `name` на табі, `pendingTtl` не менший за `doneTtl`, вікно довше за 30 днів, `leaseMs` менший за 1 с, дві ноди різних видів з одним `name`. Попередження видно в діалозі і як трикутник на ноді.
 - FLC-UI-3. Сайдбар `fa-filter` "flow control": усі лімітери інстансу з правилом, заповненням і лічильниками з усіх подів (оновлення раз на 5 с), клік веде до ноди. "Inspect key" показує стан одного ключа: стан dedupe, залишок ліміту, власників семафора.
-- FLC-UI-4. Статуси за стандартом kit: `new 139/s · dup 0.4%`, `allowed 98% · capped 1.1k/h`, `2/3 leases · waiting 1`, `delayed 46 · next 8 s`, `Redis down · fail-closed`. Кнопок на нодах немає.
+- FLC-UI-5. Перехід як у `link call`: діалог кожної ноди показує пов'язані ноди (пара за `limiter`, commit або release без `limiter` пов'язані з нодами свого таба; ноди того самого типу з тим самим `limiter` мають спільний стан) з кнопкою переходу, яка зберігає діалог і відкриває ноду на її табі. На самій ноді, як порт у `link call`, є значок-посилання (`RED.view.annotations`, лише коли є пов'язані ноди): одна пов'язана нода, клік одразу переходить; кілька, клік відкриває меню з ними. Той самий значок стоїть на core `link call` зі статичною ціллю (клік відкриває цільовий `link in`, з динамічною ціллю значка немає) і на core `link in`, який хтось викликає: на значку число вхідних (від 2), клік відкриває меню `флоу | нода` всіх `link call` зі статичною ціллю і `link out` (режим link), що ведуть у нього, спершу поточний таб, далі за назвою табу, таби розділені; один вхід, клік одразу переходить. Dynamic `link call` у списку немає, ціль відома лише з msg. Так само `link out` у режимі link: одна ціль, клік переходить; кілька, число на значку і меню `флоу | нода`; режим return значка не має, бо повертає до того, хто викликав. Core-ноди отримують значок, бо палітра підвантажується в редактор разом з ними. Значок лише навігація, флоу не змінює, тому це не кнопка в сенсі FLC-UI-4. Дія редактора `redkern-flowctl:reveal-linked` (гарячу клавішу призначають у Keyboard) переходить від виділеної ноди до пов'язаної, повторний виклик на цілі веде до наступної, після останньої повертає до ноди, з якої почали. Віртуальних дротів на полотні немає: Node-RED малює їх лише для core link-нод.
+- FLC-UI-4. Статуси за стандартом kit: `new 139/s · dup 0.4%`, `allowed 98% · capped 1.1k/h`, `2/3 leases · waiting 1`, `delayed 46 · next 8 s`, `Redis down · fail-closed`. Кнопок на нодах немає (значок-посилання FLC-UI-5 лише навігація).
 - FLC-CTL-1. Роути на `httpAdmin` через `createRouteRegistry` (KIT-HTTP-1): `GET /redkern/flowctl/limiters` і `GET .../key` з правом `redkern.flowctl.read`; `POST .../reset-key` і `POST .../release-lease` з правом `redkern.flowctl.write`. Кожна ручна дія пише аудиторський рядок (хто, що, коли).
 - FLC-CTL-2. `REDKERN_FLOWCTL_ENABLED=false` (KIT-CFG-7) не перетворює ноди на прозорі: msg йде в catch з `FLC_DISABLED`, бо мовчки вимкнений dedupe дав би дублі.
 - FLC-MET-1. Реєстр через `kit.init({ metrics })`, з prometheus-палітрою в її `/metrics`, без неї на порту 9556 з токеном `metrics`: `redkern_flowctl_dedupe_total{node, result}`, `redkern_flowctl_commit_total{node, result}`, `redkern_flowctl_limit_total{node, result}`, `redkern_flowctl_limit_delay_seconds{node}`, `redkern_flowctl_semaphore_in_use{node}`, `redkern_flowctl_semaphore_wait_seconds{node}`, `redkern_flowctl_semaphore_lost_lease_total{node}`, `redkern_flowctl_retry_total{node, result}`, `redkern_flowctl_retry_pending{node}`, `redkern_flowctl_meter_rate{node}`, `redkern_flowctl_redis_errors_total{node}`. Ключ сутності ніколи не стає лейблом.
@@ -110,8 +111,8 @@ Rate limit і msg rate раніше планувалися у scheduler; вон�
 
 ## 10. Нефункціональні вимоги, приймання, етапи
 
-- FLC-NFR-1. Node.js >= 22, Node-RED >= 4.1.0 < 6.0.0; kit `^1.2.0` (модулі `init`/`bind`, `naming`, `config`, `http`, `resilience`, `async`, `logging`, `lifecycle`, `redis`, `coord`, `metrics`, `trace`); `ioredis` передає палітра (KIT-RDS-1), інших залежностей немає. `[CI]`
-- FLC-NFR-2. Dedupe, limit і acquire додають один запит до Redis на msg; 2000 msg/s на под на спільному Redis в тій самій AZ дають p99 доданої затримки до 5 мс. Meter робить не більше одного запиту на секунду на ноду на под. `[CI]`
+- FLC-NFR-1. Node.js >= 22, Node-RED >= 4.1.0 < 6.0.0; kit `^1.3.0` (модулі `init`/`bind`, `naming`, `config`, `http`, `resilience`, `async`, `logging`, `lifecycle`, `redis`, `coord`, `metrics`, `trace`); `ioredis` передає палітра (KIT-RDS-1), інших залежностей немає. `[CI]`
+- FLC-NFR-2. Dedupe, limit і acquire додають один запит до Redis на msg; 2000 msg/s на под на спільному Redis в тій самій AZ мають p99 затримки рішення Redis не більше 25 мс (вимір від клієнта до завершення відповіді). Meter робить не більше одного запиту на секунду на ноду на под. Локальний load-test не замінює перевірку на pod у тій самій AZ. `[CI]`
 - FLC-NFR-3. Репо за стандартом kit: `docs/spec.md`, `check-req-ids`, `check-pack`, `check-editor`; фейк `coord` в пам'яті з віртуальним годинником у subpath `testing` (KIT-TEST-1, KIT-CRD-9), тож флоу з цими нодами тестуються в CI без Redis. `[CI]`
 - FLC-NR-1. Пакет відповідає всім правилам Node-RED Creating Nodes за переліком KIT-NR-1..17 стандарту kit (розділ 8.2): `npx node-red-dev validate` у CI без помилок, кнопок на нодах немає, після 1.0.0 пакет додано у Flow Library. `[CI]`
 
@@ -138,26 +139,28 @@ Rate limit і msg rate раніше планувалися у scheduler; вон�
 
 ## 11. Рішення реалізації і відступи (KIT-NR-17)
 
-Реалізація 1.0.0-rc.2 спирається на `@redkern/node-red-kit` 1.2.0. Пункти нижче фіксують, де код свідомо відходить від тексту ТЗ або від правила Node-RED, і чому.
+Реалізація 1.0.0-rc.4 спирається на `@redkern/node-red-kit` 1.3.0. Пункти нижче фіксують, де код свідомо відходить від тексту ТЗ або від правила Node-RED, і чому.
 
 | № | Де | Рішення | Причина |
 |---|---|---|---|
 | D1 | FLC-CFG-2, ноди | Ім'я лімітера живе в полі `limiter`, а не `name`; порожнє означає ID ноди | `name` у Node-RED це підпис ноди на полотні; змішування ламає FLC-UI-1 |
-| D2 | FLC-DUP-2 | `duplicate` з `reason: done` не має `firstSeenAt` | `claim` kit 1.2.0 зберігає лише токен, а формат ключа coord це контракт (KIT-CRD-10); поле потребує мінора kit |
+| D2 | FLC-DUP-2 | `duplicate` з `reason: done` не має `firstSeenAt` | `claim` kit 1.3.0 зберігає лише токен, а формат ключа coord це контракт (KIT-CRD-10); поле потребує зміни kit |
 | D3 | FLC-LIM-5 | `consume: false` дозволено лише з алгоритмом `window` | `gcra` kit завжди списує; read-only перевірки GCRA в kit немає |
 | D4 | FLC-CFG-4 | Дефолт для `release` це fail-open, для `commit` fail-closed | ТЗ не задає їх; lease звільниться за TTL, а провал commit треба бачити |
 | D5 | FLC-CFG-4, FLC-RTY | Retry з fail-open без Redis шле msg на `dlq` з `reason: redis_down` | Пропуск на вихід `retry` без затримки дав би гарячий цикл |
 | D6 | FLC-RTY-4 | Збій без `msg.error.code` і без статусу вважається retryable | Помилки function-нод і багатьох палітр не мають коду |
 | D7 | FLC-MTR-1..2 | Под рахує локально по вікнах у часі Redis (зсув береться з `TIME` попереднього виклику), раз на 1 с пише їх одним скриптом; звіт виходить приблизно через 1.5 с після кінця вікна; TTL ключа вікна 2 вікна + 5 с | Інакше лічильники, скинуті на межі вікна, потрапляли б у наступне вікно, а звіт читав би вже витіснений ключ |
-| D8 | FLC-CFG-5 | Поза `coord` лишилися: `SET NX` режиму `simple`, скрипт лічильника meter (через `defineScripts`), `HINCRBY` статистики для сайдбара раз на 5 с, `DEL` і читання в адмін-роутах | У kit 1.2.0 немає примітивів для цього; рішення по msg і далі один `EVALSHA` або один `SET` |
-| D9 | FLC-CTL-1 | Аудиторський рядок пише дію, ключ і час, а користувач показаний як `admin(redkern.flowctl.write)` | Фасад роутів kit 1.2.0 не передає `req.user`; питання до kit 1.3 |
-| D10 | FLC-RTY-7 | Trace переживає спроби, бо `msg.redkern.trace` серіалізується разом з msg | Модуля `trace` у kit 1.2.0 ще немає |
-| D11 | FLC-NFR-3 | Subpath `testing` дає `createFakeBackend` і `install(RED)` поверх фейку coord kit | `createFlowHarness` (KIT-TEST-2) у kit 1.2.0 ще немає |
+| D8 | FLC-CFG-5 | Поза `coord` лишилися: `SET NX` і CAS release режиму `simple`, скрипт лічильника meter (через `defineScripts`), `HINCRBY` статистики для сайдбара раз на 5 с, `DEL` і читання в адмін-роутах | У kit 1.3.0 немає примітивів для цього; рішення по msg і далі один `EVALSHA` або один `SET` |
+| D9 | FLC-CTL-1 | Аудиторський рядок пише дію, ключ і час, а користувач показаний як `admin(redkern.flowctl.write)` | Фасад роутів kit 1.3.0 не передає `req.user` |
+| D10 | FLC-RTY-7 | Trace переживає спроби, бо `msg.redkern.trace` серіалізується разом з msg | Модуля `trace` у kit 1.3.0 ще немає |
+| D11 | FLC-NFR-3 | Subpath `testing` дає `createFakeBackend` і `install(RED)` поверх фейку coord kit | `createFlowHarness` (KIT-TEST-2) у kit 1.3.0 ще немає |
 | D12 | FLC-LIM-3 | Утримані в режимі `delay` msg при закритті йдуть на `limited` через `node.send` | Після abort kit закриває переданий `send`; інакше msg зникли б |
 | D13 | Розділ 2 | Категорія `redkern flow-control`, як у ТЗ, хоча `names()` kit дає `redkern flowctl` | ТЗ і макет редактора |
 | D14 | FLC-UI-4 | Статуси скорочені до 20 символів: `new 139/s dup 0.4%`, `98% ok cap 1.1k/h`, `2/3 leases wait 1` | kit обрізає текст до 19 символів |
 | D15 | FLC-MET-1 | Окремий листенер на 9556 піднімається лише з `REDKERN_FLOWCTL_METRICS_TOKEN`; без нього метрики йдуть через джерело kit у prometheus-палітру | Як у gateway: один листенер kit або loopback, або токен (KIT-HTTP-6) |
 | D16 | FLC-UI-3 | Сайдбар і роути працюють лише з `adminAuth` у settings.js, без нього роути відповідають 503 | KIT-AUTH-4 |
 | D17 | FLC-LIM-1, критерій 1 | Рішення ухвалене 2026-11-23 і внесене в ТЗ: дефолт `burst` автоматичний (`1 + ceil(50 мс / крок)`, 1 для кроку від 1 с) замість фіксованого 1 | Фіксований `burst: 1` втрачає слот, на який msg не прийшло точно вчасно. Load-тест: 10/с 10 хв, 3→6 подів: `burst: 1` 5935 з 6001 (-1.1%), `burst: 2` 6001 з 6002 (0.02%); 500/с 15 с: `burst: 1` -32%, `burst: 2` -1.7%, авто (26) 0.04%. Жорстку стелю дає `window` |
+| D18 | FLC-UI-5 | Замість link-порту з віртуальним дротом нода має значок-посилання через `RED.view.annotations` (Node-RED >= 4.1); клік переходить або відкриває меню | Полотно Node-RED малює link-порти й віртуальні дроти лише для `link in`, `link out` і `link call`; значок не змінює флоу, тож FLC-UI-4 (кнопок на нодах немає) не порушує |
+| D19 | FLC-MET-2 | Метрика `redkern_flowctl_semaphore_capacity{node}` доповнює `semaphore_in_use` для алерту на 100% заповнення | Кількість слотів не можна визначити за часом очікування |
 
-Відкриті питання до kit 1.3: `firstSeenAt` у claim (D2), read-only GCRA (D3), `req.user` у фасаді роутів (D9), `trace` (D10), `createFlowHarness` (D11).
+Відкриті питання до kit: `firstSeenAt` у claim (D2), read-only GCRA (D3), `req.user` у фасаді роутів (D9), `trace` (D10), `createFlowHarness` (D11).

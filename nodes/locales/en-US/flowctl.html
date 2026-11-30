@@ -35,6 +35,7 @@
     This is "once in normal operation", not exactly-once.</p>
     <p><i>simple</i> mode is one <code>SET NX</code>: the first copy wins until Done TTL.</p>
     <p>Redis down: fail-closed (default) sends the msg to catch with <code>FLC_REDIS_DOWN</code>; fail-open sends it to <i>new</i> with <code>msg.redkern.flowctl.degraded = true</code>.</p>
+    <p>The link badge on the node works like the port of a link call: click it to jump to the linked node, or pick one from the menu. Linked nodes in the dialog work the same way: the arrow keeps your edits and jumps to the paired node, on any tab. On the canvas, the editor action <i>Reveal linked flow-control node</i> (<code>redkern-flowctl:reveal-linked</code>, bind a key under Keyboard) does the same for the selected node.</p>
     <h3>References</h3>
     <ul><li><a href="https://github.com/redkern/node-red-flow-control#dedupe">README: dedupe</a></li></ul>
 </script>
@@ -49,6 +50,7 @@
     <p>The change is a compare-and-set on the claim token. If the token does not match, the claim expired or another pod took it: nothing changes, a warning is logged and
     <code>redkern_flowctl_commit_total{result="conflict"}</code> grows; the event may have run twice.</p>
     <p>Put a commit with <i>release</i> after a catch node so a failed event can run again.</p>
+    <p>The link badge on the node works like the port of a link call: click it to jump to the linked node, or pick one from the menu. Linked nodes in the dialog work the same way: the arrow keeps your edits and jumps to the paired node, on any tab. On the canvas, the editor action <i>Reveal linked flow-control node</i> (<code>redkern-flowctl:reveal-linked</code>, bind a key under Keyboard) does the same for the selected node.</p>
     <h3>References</h3>
     <ul><li><a href="https://github.com/redkern/node-red-flow-control#dedupe">README: dedupe</a></li></ul>
 </script>
@@ -99,6 +101,7 @@
     <h3>Details</h3>
     <p>The lease is renewed every third of <i>Lease</i> while held, up to <i>Max hold</i>. With <i>Wait</i> above 0 the node retries with jittered backoff; the waiting queue is local to the pod
     and there is no fairness between pods. Always put a release node after the work and after catch.</p>
+    <p>The link badge on the node works like the port of a link call: click it to jump to the linked node, or pick one from the menu. Linked nodes in the dialog work the same way: the arrow keeps your edits and jumps to the paired node, on any tab. On the canvas, the editor action <i>Reveal linked flow-control node</i> (<code>redkern-flowctl:reveal-linked</code>, bind a key under Keyboard) does the same for the selected node.</p>
     <h3>References</h3>
     <ul><li><a href="https://github.com/redkern/node-red-flow-control#semaphore">README: semaphore</a></li></ul>
 </script>
@@ -111,6 +114,7 @@
     <dl class="message-properties"><dt>redkern.flowctl.lease.released <span class="property-type">boolean</span></dt><dd><code>lost: true</code> if the lease had already expired.</dd></dl>
     <h3>Details</h3>
     <p>A msg without a lease passes with a warning. Redis down: fail-open (default) passes the msg; the lease ends by its TTL.</p>
+    <p>The link badge on the node works like the port of a link call: click it to jump to the linked node, or pick one from the menu. Linked nodes in the dialog work the same way: the arrow keeps your edits and jumps to the paired node, on any tab. On the canvas, the editor action <i>Reveal linked flow-control node</i> (<code>redkern-flowctl:reveal-linked</code>, bind a key under Keyboard) does the same for the selected node.</p>
     <h3>References</h3>
     <ul><li><a href="https://github.com/redkern/node-red-flow-control#semaphore">README: semaphore</a></li></ul>
 </script>

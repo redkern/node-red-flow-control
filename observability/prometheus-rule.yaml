@@ -20,11 +20,11 @@ spec:
           annotations:
             summary: "Retry queue of {{ $labels.node }} has grown for 15 minutes"
         - alert: RedkernFlowctlSemaphoreSaturated
-          expr: max by (node) (redkern_flowctl_semaphore_in_use) > 0 and sum by (node) (rate(redkern_flowctl_semaphore_wait_seconds_count[5m])) > 0 and max by (node) (histogram_quantile(0.5, sum by (node, le) (rate(redkern_flowctl_semaphore_wait_seconds_bucket[5m])))) > 0.5
+          expr: max by (node) (redkern_flowctl_semaphore_in_use) >= max by (node) (redkern_flowctl_semaphore_capacity)
           for: 5m
           labels: { severity: warning }
           annotations:
-            summary: "Semaphore {{ $labels.node }} is full: waits above 0.5 s for 5 minutes"
+            summary: "Semaphore {{ $labels.node }} has been full for 5 minutes"
         - alert: RedkernFlowctlRedisDown
           expr: sum by (node) (increase(redkern_flowctl_redis_errors_total[2m])) > 0
           labels: { severity: critical }

@@ -115,6 +115,30 @@ test('FLC-CFG-1 node without config node reports FLC_CONFIG_MISSING to catch', a
   }
 });
 
+test('FLC-CFG-2 invalid Redis configuration never falls back to another prefix or fail-open', async () => {
+  const ctx = await load([
+    { id: 'bad-prefix', type: 'redkern-flowctl-config', redisHost: 'localhost', keyPrefix: 'bad{prefix}' },
+    { id: 'bad-timeout', type: 'redkern-flowctl-config', redisHost: 'localhost', commandTimeoutMs: -1 },
+    ...['bad-prefix', 'bad-timeout'].map((config, index) => ({
+      id: `lim${index}`, type: 'redkern-flowctl-limit', config, limiter: 'x',
+      onRedisDown: 'fail-open', wires: [['a'], []]
+    })),
+    { id: 'ctch', type: 'catch', scope: null, wires: [['caught']] },
+    { id: 'a', type: 'helper' }, { id: 'caught', type: 'helper' }
+  ]);
+  try {
+    const out = collect(['caught', 'a']);
+    ctx.helper.getNode('lim0').receive({ payload: 1 });
+    ctx.helper.getNode('lim1').receive({ payload: 2 });
+    await waitFor(() => out.caught.length === 2);
+    assert.deepEqual(out.caught.map((msg) => msg.error.code), ['FLC_CONFIG_INVALID', 'FLC_CONFIG_INVALID']);
+    assert.equal(out.a.length, 0);
+    assert.equal(ctx.backend.calls.total, 0);
+  } finally {
+    await ctx.unload();
+  }
+});
+
 test('FLC-CFG-5 every decision of dedupe, limit and acquire is one backend call per msg', async () => {
   const { createFakeBackend } = require('../../testing.js');
   const backend = createFakeBackend();

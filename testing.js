@@ -69,6 +69,13 @@ function createFakeBackend(options = {}) {
         return true;
       });
     },
+    async releaseSimple(key, token) {
+      return guard(() => {
+        if (get(key)?.value !== `d:${token}`) return false;
+        store.delete(key);
+        return true;
+      });
+    },
     async meterFlush(base, { buckets, reportStart, ttlMs }) {
       return guard(() => {
         const now = clock.now();

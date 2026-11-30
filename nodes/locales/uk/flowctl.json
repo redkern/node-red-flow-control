@@ -48,7 +48,8 @@
       "commandTimeoutMs": "Таймаут команди (мс)",
       "connectTimeoutMs": "Таймаут з'єднання (мс)",
       "keyPrefix": "Префікс ключів",
-      "autoBurst": "авто: __burst__ (джитер 50 мс)"
+      "autoBurst": "авто: __burst__ (джитер 50 мс)",
+      "linked": "Пов'язані"
     },
     "option": {
       "standalone": "standalone",
@@ -157,6 +158,22 @@
       "meterWaiting": "waiting window",
       "meterAll": "__count__/__window__ all pods",
       "meterPod": "__count__/__window__ this pod"
+    },
+    "linked": {
+      "pair": "пара",
+      "shared": "спільний",
+      "goTo": "Перейти до ноди",
+      "action": "Перейти до пов'язаної ноди flow-control",
+      "none": "Пов'язаних нод flow-control немає",
+      "selectOne": "Виділіть одну ноду flow-control",
+      "badge": "Пов'язаних: __count__, клікніть, щоб перейти",
+      "target": "ціль",
+      "callTarget": "Перейти до __name__",
+      "call": "link call",
+      "out": "link out",
+      "callers": "Вхідних: __count__, клікніть, щоб вибрати",
+      "in": "link in",
+      "targets": "Цілей: __count__, клікніть, щоб вибрати"
     }
   }
 }

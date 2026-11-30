@@ -48,7 +48,8 @@
       "commandTimeoutMs": "Command timeout (ms)",
       "connectTimeoutMs": "Connect timeout (ms)",
       "keyPrefix": "Key prefix",
-      "autoBurst": "auto: __burst__ (50 ms jitter)"
+      "autoBurst": "auto: __burst__ (50 ms jitter)",
+      "linked": "Linked"
     },
     "option": {
       "standalone": "standalone",
@@ -157,6 +158,22 @@
       "meterWaiting": "waiting window",
       "meterAll": "__count__/__window__ all pods",
       "meterPod": "__count__/__window__ this pod"
+    },
+    "linked": {
+      "pair": "pair",
+      "shared": "shared",
+      "goTo": "Go to node",
+      "action": "Reveal linked flow-control node",
+      "none": "No linked flow-control nodes",
+      "selectOne": "Select one flow-control node",
+      "badge": "__count__ linked, click to jump",
+      "target": "target",
+      "callTarget": "Go to __name__",
+      "call": "link call",
+      "out": "link out",
+      "callers": "__count__ incoming, click to pick",
+      "in": "link in",
+      "targets": "__count__ targets, click to pick"
     }
   }
 }

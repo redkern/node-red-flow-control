@@ -71,6 +71,33 @@ test('FLC-DUP-1 simple mode: SET NX, first new, rest duplicate', async () => {
   }
 });
 
+test('FLC-DUP-4 simple release cannot delete a newer owner after expiry', async () => {
+  const clock = { t: 1_800_000_000_000, now() { return this.t; } };
+  const ctx = await load(flow({ mode: 'simple', doneTtlMs: 1000 }), { backend: createFakeBackend({ clock }) });
+  try {
+    const out = collect(['newOut', 'dupOut']);
+    const dd = ctx.helper.getNode('dd');
+    const release = ctx.helper.getNode('cr');
+    const warnings = [];
+    release.on('call:warn', (call) => warnings.push(String(call.args[0])));
+    dd.receive({ payload: { tripId: 's1' } });
+    await waitFor(() => out.newOut.length === 1);
+    clock.t += 1500;
+    dd.receive({ payload: { tripId: 's1' } });
+    await waitFor(() => out.newOut.length === 2);
+    release.receive(out.newOut[0]);
+    await waitFor(() => warnings.some((line) => line.includes('conflict')));
+    dd.receive({ payload: { tripId: 's1' } });
+    await waitFor(() => out.dupOut.length === 1);
+    release.receive(out.newOut[1]);
+    await sleep(30);
+    dd.receive({ payload: { tripId: 's1' } });
+    await waitFor(() => out.newOut.length === 3);
+  } finally {
+    await ctx.unload();
+  }
+});
+
 test('FLC-DUP-4 FLC-DUP-5 commit after pendingTtl expired is a conflict; next delivery is processed again', async () => {
   const clock = { t: 1_800_000_000_000, now() { return this.t; } };
   const backend = createFakeBackend({ clock });

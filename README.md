@@ -50,6 +50,7 @@ Nodes that share a **Limiter** name share state, for example two tabs under one 
 ## Configuration
 
 Host, port and credentials accept `${VAR}`. Command timeout defaults to 250 ms: a slower Redis counts as down.
+Invalid Redis configuration fails with `FLC_CONFIG_INVALID` instead of falling back to another prefix or Redis-down policy.
 
 **Redis down.** Each node either fails closed (msg to catch with `FLC_REDIS_DOWN`, red ring) or fails open (msg passes on the first output with `degraded: true`, yellow ring). Defaults by kind: dedupe, commit, acquire and retry fail closed; rate limit, release and msg rate fail open. The config node can change the default; a node setting wins. The msg cannot change it.
 
@@ -62,6 +63,7 @@ Host, port and credentials accept `${VAR}`. Command timeout defaults to 250 ms: 
 Put dedupe right after the consumer and commit after the side effect. Put a commit with **release** after a catch node, so a failed event can run again.
 
 The guarantee is "once in normal operation", not exactly-once: a pod that dies between claim and commit lets the next delivery through after **Pending TTL**. Set Pending TTL above the longest processing time and below Done TTL; the editor flags it otherwise. A commit whose token no longer matches changes nothing, logs a warning and counts `result="conflict"`.
+In simple mode, release also checks the token before deleting the key, so an expired owner cannot release a newer claim.
 
 ## Rate limit and frequency cap
 
@@ -87,6 +89,14 @@ Wire `retry` back to the node that failed and `dlq` wherever dead letters go (a 
 
 Each pod sums locally and writes once a second. Windows follow Redis time; the report `{ count, ratePerSec, window, from, to, groups }` comes about 1.5 s after the window ends, from one pod chosen by `tickLock`. Groups keep the top 20 and fold the rest into `other`.
 
+## Jumping between linked nodes
+
+Like a `link call`, a flow-control node can take you to the node it works with. Every edit dialog lists **Linked** nodes: the pair with the same limiter (a commit or release without a limiter pairs with the nodes on its tab) and nodes of the same type that share the limiter. The arrow keeps your edits and opens the node on its tab.
+
+On the canvas, a node with linked nodes carries a small link badge on its top-left corner, like the port of a link call. Click it to jump; with several linked nodes it opens a menu of them, the other tab named next to each. The palette puts the same badge on the core **link call** with a static target: click it to open the link in it calls, even on the same tab. A dynamic link call has no badge, its target comes from the msg. A **link in** that something calls shows the number of incoming links on its badge (from 2); click it for a menu of every static link call and link out that leads there, this tab first, other tabs after a separator. Dynamic link calls cannot be listed: their target is only known from the msg. A **link out** in link mode works the same way the other direction: one target jumps on click, several show their count and a `flow | node` menu. Menus read `flow | node`, with an icon for the kind of node.
+
+Without the mouse, select a node and run **Reveal linked flow-control node** (`redkern-flowctl:reveal-linked`; Ctrl/Cmd+Shift+P, or bind a key under Settings → Keyboard). Run it again on the target to go to the next linked node; after the last one it returns to where you started. Node-RED draws virtual link wires only for its own link nodes, so there are none here.
+
 ## Sidebar and admin routes
 
 The **flow control** sidebar lists every limiter of the instance with its rule and counters from all pods, refreshed every 5 s. **Inspect key** shows dedupe state, remaining limit or semaphore holders; buttons reset a key or release a lease. The routes behind it:
@@ -104,7 +114,7 @@ Every write is logged as an audit line with action, key and time.
 
 With the prometheus palette the metrics join its `/metrics`. Without it, set `REDKERN_FLOWCTL_METRICS_TOKEN` and scrape `:9556/redkern/flowctl/metrics` (port from `REDKERN_FLOWCTL_INTERNAL_PORT`) with that bearer token.
 
-`redkern_flowctl_dedupe_total{node,result}`, `redkern_flowctl_commit_total{node,result}`, `redkern_flowctl_limit_total{node,result}`, `redkern_flowctl_limit_delay_seconds{node}`, `redkern_flowctl_semaphore_in_use{node}`, `redkern_flowctl_semaphore_wait_seconds{node}`, `redkern_flowctl_semaphore_lost_lease_total{node}`, `redkern_flowctl_retry_total{node,result}`, `redkern_flowctl_retry_pending{node}`, `redkern_flowctl_meter_rate{node}`, `redkern_flowctl_redis_errors_total{node}`. Entity keys never become labels.
+`redkern_flowctl_dedupe_total{node,result}`, `redkern_flowctl_commit_total{node,result}`, `redkern_flowctl_limit_total{node,result}`, `redkern_flowctl_limit_delay_seconds{node}`, `redkern_flowctl_semaphore_in_use{node}`, `redkern_flowctl_semaphore_capacity{node}`, `redkern_flowctl_semaphore_wait_seconds{node}`, `redkern_flowctl_semaphore_lost_lease_total{node}`, `redkern_flowctl_retry_total{node,result}`, `redkern_flowctl_retry_pending{node}`, `redkern_flowctl_meter_rate{node}`, `redkern_flowctl_redis_errors_total{node}`. Entity keys never become labels.
 
 `observability/` has a Grafana dashboard and a `PrometheusRule`.
 
@@ -130,6 +140,8 @@ REDKERN_TEST_REDIS=127.0.0.1:6379 npm run test:integration
 REDKERN_TEST_REDIS=127.0.0.1:6379 LOAD_DURATION_S=600 npm run test:load
 npm run verify:requirements && npm run check:pack && npm run check:editor
 ```
+
+The load script exercises Redis directly through three, then six clients in one process. Its p99 threshold is 25 ms; it is not a substitute for testing actual pods, HPA scale-out, or the 2000 msg/s per-pod latency requirement in the same AZ. Set `REDKERN_TEST_REDIS_TLS=1` when the test Redis requires TLS.
 
 The specification is [`docs/spec.md`](docs/spec.md); section 11 lists implementation decisions.
 

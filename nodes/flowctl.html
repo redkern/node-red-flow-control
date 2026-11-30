@@ -9,7 +9,21 @@
     const STATEFUL = ["redkern-flowctl-dedupe", "redkern-flowctl-limit", "redkern-flowctl-acquire", "redkern-flowctl-retry", "redkern-flowctl-meter"];
     const PAIRS = { "redkern-flowctl-commit": "redkern-flowctl-dedupe", "redkern-flowctl-release": "redkern-flowctl-acquire" };
 
-    function t(key, vars) { return RED._(NS + ":flowctl." + key, vars); }
+    /** English text for keys added after a catalog may already be cached by the editor. */
+    const FALLBACK = {
+        "linked.pair": "pair", "linked.shared": "shared", "linked.target": "target", "linked.call": "link call", "linked.out": "link out",
+        "linked.goTo": "Go to node", "linked.action": "Reveal linked flow-control node", "linked.none": "No linked flow-control nodes",
+        "linked.selectOne": "Select one flow-control node", "linked.badge": "__count__ linked, click to jump",
+        "linked.callers": "__count__ incoming, click to pick", "linked.targets": "__count__ targets, click to pick", "linked.in": "link in", "linked.callTarget": "Go to __name__", "label.linked": "Linked"
+    };
+    function t(key, vars) {
+        const full = NS + ":flowctl." + key;
+        const text = RED._(full, vars);
+        if ((text === full || text === "flowctl." + key || text === key) && FALLBACK[key]) {
+            return FALLBACK[key].replace(/__([a-zA-Z]+)__/g, function (_, name) { return vars && vars[name] !== undefined ? vars[name] : ""; });
+        }
+        return text;
+    }
     function intIn(min, max) {
         return function (v) { const n = Number(v); return v !== "" && Number.isInteger(n) && n >= min && n <= max; };
     }
@@ -53,6 +67,251 @@
         }
         return out;
     }
+    const PARTNER = {
+        "redkern-flowctl-dedupe": "redkern-flowctl-commit", "redkern-flowctl-commit": "redkern-flowctl-dedupe",
+        "redkern-flowctl-acquire": "redkern-flowctl-release", "redkern-flowctl-release": "redkern-flowctl-acquire"
+    };
+    /**
+     * FLC-UI-5: nodes this one leads to, like the targets of a link call. dedupe ↔ commit and
+     * acquire ↔ release pair by limiter; a commit or release without a limiter follows the msg, so it
+     * pairs with every opener on its tab. Nodes of the same type with the same limiter share state.
+     * Same tab first, pairs before shared.
+     */
+    function linkedNodes(node) {
+        if (node.type === "link call") return linkCallTarget(node);
+        if (node.type === "link in") return linkInSources(node);
+        if (node.type === "link out") return linkOutTargets(node);
+        const out = [];
+        const partner = PARTNER[node.type];
+        RED.nodes.eachNode(function (o) {
+            if (o.id === node.id || !o.type || o.type.indexOf("redkern-flowctl-") !== 0 || o.type === "redkern-flowctl-config") return;
+            let role = null;
+            if (o.type === partner) {
+                const closer = PAIRS[o.type] ? o : node;
+                const opener = closer === o ? node : o;
+                if (closer.limiter ? closer.limiter === limiterOf(opener) : closer.z === opener.z) role = "pair";
+            } else if (o.type === node.type && node.limiter && o.limiter === node.limiter) {
+                role = "shared";
+            }
+            if (role) out.push({ node: o, role: role });
+        });
+        out.sort(function (a, b) {
+            const tab = (a.node.z === node.z ? 0 : 1) - (b.node.z === node.z ? 0 : 1);
+            if (tab) return tab;
+            return (a.role === "pair" ? 0 : 1) - (b.role === "pair" ? 0 : 1);
+        });
+        return out;
+    }
+    /** Core link call with a static target: the link in it calls. Dynamic targets come from msg, so none. */
+    function linkCallTarget(node) {
+        if (node.linkType === "dynamic" || !Array.isArray(node.links) || !node.links.length) return [];
+        const target = RED.nodes.node(node.links[0]);
+        return target ? [{ node: target, role: "target" }] : [];
+    }
+    /**
+     * Core link in: every link call with it as static target and every link out (mode link) wired to
+     * it. Grouped by tab: this tab first, then the rest by tab name, then by node label. Dynamic link
+     * calls are not known until a msg names the target, so they are not listed.
+     */
+    function linkInSources(node) {
+        const seen = {};
+        const out = [];
+        function add(n, role) {
+            if (!n || seen[n.id]) return;
+            seen[n.id] = true;
+            out.push({ node: n, role: role });
+        }
+        RED.nodes.eachNode(function (o) {
+            if (!Array.isArray(o.links) || o.links.indexOf(node.id) === -1) return;
+            if (o.type === "link call" && o.linkType !== "dynamic") add(o, "call");
+            else if (o.type === "link out" && o.mode !== "return") add(o, "out");
+        });
+        (node.links || []).forEach(function (id) {
+            const o = RED.nodes.node(id);
+            if (o && o.type === "link out" && o.mode !== "return") add(o, "out");
+        });
+        return sortByTab(node, out);
+    }
+    /** Core link out in link mode: the link in nodes it sends to. Return mode goes back to the caller, so none. */
+    function linkOutTargets(node) {
+        if (node.mode === "return") return [];
+        const seen = {};
+        const out = [];
+        function add(n) {
+            if (!n || n.type !== "link in" || seen[n.id]) return;
+            seen[n.id] = true;
+            out.push({ node: n, role: "in" });
+        }
+        (node.links || []).forEach(function (id) { add(RED.nodes.node(id)); });
+        RED.nodes.eachNode(function (o) {
+            if (o.type === "link in" && Array.isArray(o.links) && o.links.indexOf(node.id) !== -1) add(o);
+        });
+        return sortByTab(node, out);
+    }
+    /** This tab first, then the other tabs by name, then by node label. */
+    function sortByTab(node, list) {
+        return list.sort(function (a, b) {
+            const here = (a.node.z === node.z ? 0 : 1) - (b.node.z === node.z ? 0 : 1);
+            if (here) return here;
+            const tab = String(tabLabel(a.node.z)).localeCompare(String(tabLabel(b.node.z)));
+            if (tab) return tab;
+            return String(nodeLabel(a.node)).localeCompare(String(nodeLabel(b.node)));
+        });
+    }
+    function nodeLabel(n) {
+        if (RED.utils && RED.utils.getNodeLabel) return RED.utils.getNodeLabel(n, n.type);
+        return n.name || n.type;
+    }
+    function tabLabel(z) {
+        const ws = (RED.nodes.workspace && RED.nodes.workspace(z)) || (RED.nodes.subflow && RED.nodes.subflow(z));
+        return ws ? (ws.label || ws.name || z) : z;
+    }
+    /** Like clicking a link call port: jump to the node, open its tab, select it. */
+    function revealNode(id) {
+        RED.view.reveal(id);
+        if (RED.view.select) RED.view.select(id);
+    }
+    function showLinked(node) {
+        const box = $("#node-input-flowctl-linked");
+        const links = linkedNodes(node);
+        box.empty();
+        box.closest(".form-row").toggle(links.length > 0);
+        links.forEach(function (l) {
+            const row = $('<div class="flowctl-linked-item"></div>').appendTo(box);
+            $('<span class="flowctl-linked-role"></span>').text(t("linked." + l.role)).appendTo(row);
+            $('<span class="flowctl-linked-label"></span>').text(nodeLabel(l.node)).attr("title", l.node.type).appendTo(row);
+            if (l.node.z !== node.z) $('<span class="flowctl-linked-tab"></span>').text(tabLabel(l.node.z)).appendTo(row);
+            $('<button type="button" class="red-ui-button red-ui-button-small"><i class="fa fa-arrow-right"></i></button>')
+                .attr("title", t("linked.goTo")).attr("aria-label", t("linked.goTo"))
+                .on("click", function () {
+                    // Done keeps the edits, then the canvas jumps like a link call.
+                    $("#node-dialog-ok").trigger("click");
+                    setTimeout(function () { revealNode(l.node.id); }, 0);
+                }).appendTo(row);
+        });
+    }
+    let lastJump = null;
+    /**
+     * Editor action: from the selected flow-control node to its first linked node. Run again on the
+     * target to go on to the next one; after the last it returns to where the round started.
+     */
+    function revealLinked() {
+        const selection = (RED.view.selection() || {}).nodes || [];
+        const node = selection.length === 1 ? selection[0] : null;
+        const continuing = !!(node && lastJump && lastJump.target === node.id);
+        if (!continuing && !hasBadge(node)) {
+            RED.notify(t("linked.selectOne"), "warning");
+            return;
+        }
+        const round = continuing ? lastJump : { source: node, index: -1 };
+        const links = linkedNodes(round.source);
+        if (!links.length) {
+            lastJump = null;
+            RED.notify(t("linked.none"), "warning");
+            return;
+        }
+        const index = round.index + 1;
+        if (index >= links.length) {
+            lastJump = null;
+            revealNode(round.source.id);
+            return;
+        }
+        lastJump = { source: round.source, index: index, target: links[index].node.id };
+        revealNode(links[index].node.id);
+    }
+    if (RED.actions) RED.actions.add("redkern-flowctl:reveal-linked", revealLinked, { label: t("linked.action") });
+
+    // FLC-UI-5: link badge on the node, like the port of a link call. One linked node: click jumps
+    // there; several: a menu of them. Navigation only, it changes nothing in the flow.
+    const SVG = "http://www.w3.org/2000/svg";
+    function isFlowctl(n) { return !!(n && n.type && n.type.indexOf("redkern-flowctl-") === 0 && n.type !== "redkern-flowctl-config"); }
+    /** Flow-control nodes and the core link call, link in and link out get the badge. */
+    function hasBadge(n) { return isFlowctl(n) || !!(n && (n.type === "link call" || n.type === "link in" || n.type === "link out")); }
+    function escapeHtml(text) {
+        return String(text).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; });
+    }
+    const ROLE_ICON = { call: "fa fa-share", out: "fa fa-sign-out", in: "fa fa-sign-in", pair: "fa fa-link", shared: "fa fa-clone", target: "fa fa-crosshairs" };
+    function openLinked(node, evt) {
+        const links = linkedNodes(node);
+        if (!links.length) return;
+        if (links.length === 1 || !RED.contextMenu) {
+            revealNode(links[0].node.id);
+            return;
+        }
+        const options = [];
+        let lastTab = null;
+        links.forEach(function (l) {
+            // A separator between tabs keeps a long list of callers readable.
+            if (lastTab !== null && l.node.z !== lastTab) options.push(null);
+            lastTab = l.node.z;
+            // "flow | node"; the icon tells the kind (link call, link out, pair, shared state).
+            options.push({
+                label: escapeHtml(tabLabel(l.node.z)) + ' <span class="redkern-flowctl-menu-sep">|</span> ' + escapeHtml(nodeLabel(l.node)),
+                icon: ROLE_ICON[l.role] || "fa fa-link",
+                onselect: function () { revealNode(l.node.id); }
+            });
+        });
+        RED.contextMenu.show({ x: evt.clientX, y: evt.clientY, options: options });
+    }
+    function linkBadge(node) {
+        const count = linkedNodes(node).length;
+        node.__redkernFlowctlLinks = count;
+        const label = count > 1 ? String(count) : "";
+        const width = 16 + (label ? 3 + 6 * label.length : 0);
+        const g = document.createElementNS(SVG, "g");
+        g.setAttribute("class", "redkern-flowctl-link-badge");
+        const rect = document.createElementNS(SVG, "rect");
+        rect.setAttribute("width", String(width));
+        rect.setAttribute("height", "16");
+        rect.setAttribute("rx", "3");
+        g.appendChild(rect);
+        const icon = document.createElementNS(SVG, "text");
+        icon.setAttribute("x", "8");
+        icon.setAttribute("y", "12");
+        icon.setAttribute("text-anchor", "middle");
+        icon.textContent = "\uf0c1"; // fa-link
+        g.appendChild(icon);
+        if (label) {
+            const number = document.createElementNS(SVG, "text");
+            number.setAttribute("class", "redkern-flowctl-link-count");
+            number.setAttribute("x", "16");
+            number.setAttribute("y", "12");
+            number.textContent = label;
+            g.appendChild(number);
+        }
+        // Keep the canvas from selecting or dragging the node under the badge.
+        g.addEventListener("mousedown", function (evt) { evt.preventDefault(); evt.stopPropagation(); });
+        g.addEventListener("mouseup", function (evt) { evt.stopPropagation(); openLinked(node, evt); });
+        return g;
+    }
+    if (RED.view && RED.view.annotations) {
+        RED.view.annotations.register("redkern-flowctl-linked", {
+            type: "badge",
+            align: "left",
+            filter: hasBadge,
+            show: function (n) { return linkedNodes(n).length > 0; },
+            // The count on the badge follows links added or removed elsewhere.
+            refresh: function (n) { return linkedNodes(n).length !== n.__redkernFlowctlLinks; },
+            tooltip: function (n) {
+                const links = linkedNodes(n);
+                if (n.type === "link out" && links.length > 1) return t("linked.targets", { count: links.length });
+                if ((n.type === "link call" || n.type === "link out") && links.length) {
+                    const target = links[0].node;
+                    return t("linked.callTarget", { name: nodeLabel(target) + (target.z === n.z ? "" : " · " + tabLabel(target.z)) });
+                }
+                if (n.type === "link in") return t("linked.callers", { count: links.length });
+                return t("linked.badge", { count: links.length });
+            },
+            element: linkBadge
+        });
+        // A pair added, renamed or removed elsewhere changes the badge of every flow-control node.
+        const refreshBadges = function (changed) {
+            if (!hasBadge(changed)) return;
+            RED.nodes.eachNode(function (n) { if (hasBadge(n)) n.dirty = true; });
+            RED.view.redraw();
+        };
+        ["nodes:add", "nodes:change", "nodes:remove"].forEach(function (name) { RED.events.on(name, refreshBadges); });
+    }
     function validateLimiter(v, opt) {
         if (v && !NAME_RE.test(v)) return opt ? t("warnings.nameFormat") : false;
         const issues = problems(this);
@@ -64,6 +323,7 @@
         const issues = problems(node);
         box.empty().toggle(issues.length > 0);
         issues.forEach(function (text) { $("<div>").text(text).appendTo(box); });
+        showLinked(node);
     }
     function keyInput(field, typeField, types) {
         $("#node-input-" + field).typedInput({ default: "msg", types: types || ["msg", "str"], typeField: "#node-input-" + typeField });
@@ -444,6 +704,17 @@
     .redkern-flowctl-empty { padding: 12px; color: var(--red-ui-secondary-text-color); }
     .flowctl-hint { color: var(--red-ui-secondary-text-color); font-size: 12px; }
     .flowctl-problems { color: var(--red-ui-text-color-warning, #b57400); margin-bottom: 10px; }
+    .redkern-flowctl-link-badge { cursor: pointer; }
+    .redkern-flowctl-link-badge rect { fill: var(--red-ui-view-background, #fff); stroke: var(--red-ui-node-border, #999); stroke-width: 1px; }
+    .redkern-flowctl-link-badge text { font-family: FontAwesome; font-size: 10px; fill: var(--red-ui-secondary-text-color, #555); stroke: none; pointer-events: none; }
+    .redkern-flowctl-link-badge text.redkern-flowctl-link-count { font-family: var(--red-ui-primary-font, sans-serif); font-size: 10px; font-weight: 600; }
+    .redkern-flowctl-menu-sep { color: var(--red-ui-secondary-text-color); margin: 0 2px; }
+    .redkern-flowctl-link-badge:hover rect { stroke: var(--red-ui-node-selected-color, #ff7f0e); stroke-width: 2px; }
+    .flowctl-linked { display: inline-flex; flex-direction: column; gap: 4px; width: 70%; }
+    .flowctl-linked-item { display: flex; gap: 6px; align-items: center; }
+    .flowctl-linked-role { font-family: monospace; font-size: 10px; padding: 1px 5px; border-radius: 3px; background: var(--red-ui-tertiary-background); color: var(--red-ui-secondary-text-color); }
+    .flowctl-linked-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .flowctl-linked-tab { font-size: 11px; color: var(--red-ui-secondary-text-color); }
 </style>
 
 <script type="text/html" data-template-name="redkern-flowctl-config">
@@ -475,6 +746,7 @@
 
 <script type="text/html" data-template-name="redkern-flowctl-dedupe">
     <div id="node-input-flowctl-problems" class="flowctl-problems" style="display:none"></div>
+    <div class="form-row flowctl-linked-row" style="display:none"><label><i class="fa fa-link"></i> <span data-i18n="flowctl.label.linked"></span></label><div id="node-input-flowctl-linked" class="flowctl-linked"></div></div>
     <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> <span data-i18n="flowctl.label.name"></span></label><input type="text" id="node-input-name"></div>
     <div class="form-row"><label for="node-input-config"><i class="fa fa-database"></i> <span data-i18n="flowctl.label.config"></span></label><input type="text" id="node-input-config"></div>
     <div class="form-row"><label for="node-input-key"><i class="fa fa-key"></i> <span data-i18n="flowctl.label.key"></span></label><input type="text" id="node-input-key" style="width:70%"><input type="hidden" id="node-input-keyType"></div>
@@ -489,6 +761,7 @@
 
 <script type="text/html" data-template-name="redkern-flowctl-commit">
     <div id="node-input-flowctl-problems" class="flowctl-problems" style="display:none"></div>
+    <div class="form-row flowctl-linked-row" style="display:none"><label><i class="fa fa-link"></i> <span data-i18n="flowctl.label.linked"></span></label><div id="node-input-flowctl-linked" class="flowctl-linked"></div></div>
     <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> <span data-i18n="flowctl.label.name"></span></label><input type="text" id="node-input-name"></div>
     <div class="form-row"><label for="node-input-config"><i class="fa fa-database"></i> <span data-i18n="flowctl.label.config"></span></label><input type="text" id="node-input-config"></div>
     <div class="form-row"><label for="node-input-action"><i class="fa fa-check"></i> <span data-i18n="flowctl.label.action"></span></label>
@@ -501,6 +774,7 @@
 
 <script type="text/html" data-template-name="redkern-flowctl-limit">
     <div id="node-input-flowctl-problems" class="flowctl-problems" style="display:none"></div>
+    <div class="form-row flowctl-linked-row" style="display:none"><label><i class="fa fa-link"></i> <span data-i18n="flowctl.label.linked"></span></label><div id="node-input-flowctl-linked" class="flowctl-linked"></div></div>
     <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> <span data-i18n="flowctl.label.name"></span></label><input type="text" id="node-input-name"></div>
     <div class="form-row"><label for="node-input-config"><i class="fa fa-database"></i> <span data-i18n="flowctl.label.config"></span></label><input type="text" id="node-input-config"></div>
     <div class="form-row"><label for="node-input-algorithm"><i class="fa fa-sliders"></i> <span data-i18n="flowctl.label.algorithm"></span></label>
@@ -527,6 +801,7 @@
 
 <script type="text/html" data-template-name="redkern-flowctl-acquire">
     <div id="node-input-flowctl-problems" class="flowctl-problems" style="display:none"></div>
+    <div class="form-row flowctl-linked-row" style="display:none"><label><i class="fa fa-link"></i> <span data-i18n="flowctl.label.linked"></span></label><div id="node-input-flowctl-linked" class="flowctl-linked"></div></div>
     <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> <span data-i18n="flowctl.label.name"></span></label><input type="text" id="node-input-name"></div>
     <div class="form-row"><label for="node-input-config"><i class="fa fa-database"></i> <span data-i18n="flowctl.label.config"></span></label><input type="text" id="node-input-config"></div>
     <div class="form-row"><label for="node-input-limiter"><i class="fa fa-filter"></i> <span data-i18n="flowctl.label.limiter"></span></label><input type="text" id="node-input-limiter" data-i18n="[placeholder]flowctl.placeholder.limiter"></div>
@@ -541,6 +816,7 @@
 
 <script type="text/html" data-template-name="redkern-flowctl-release">
     <div id="node-input-flowctl-problems" class="flowctl-problems" style="display:none"></div>
+    <div class="form-row flowctl-linked-row" style="display:none"><label><i class="fa fa-link"></i> <span data-i18n="flowctl.label.linked"></span></label><div id="node-input-flowctl-linked" class="flowctl-linked"></div></div>
     <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> <span data-i18n="flowctl.label.name"></span></label><input type="text" id="node-input-name"></div>
     <div class="form-row"><label for="node-input-config"><i class="fa fa-database"></i> <span data-i18n="flowctl.label.config"></span></label><input type="text" id="node-input-config"></div>
     <div class="form-row"><label for="node-input-limiter"><i class="fa fa-filter"></i> <span data-i18n="flowctl.label.limiter"></span></label><input type="text" id="node-input-limiter" data-i18n="[placeholder]flowctl.placeholder.fromMsg"></div>
@@ -550,6 +826,7 @@
 
 <script type="text/html" data-template-name="redkern-flowctl-retry">
     <div id="node-input-flowctl-problems" class="flowctl-problems" style="display:none"></div>
+    <div class="form-row flowctl-linked-row" style="display:none"><label><i class="fa fa-link"></i> <span data-i18n="flowctl.label.linked"></span></label><div id="node-input-flowctl-linked" class="flowctl-linked"></div></div>
     <div class="form-row"><ul id="flowctl-retry-tabs"></ul></div>
     <div id="flowctl-retry-general-content" class="flowctl-retry-tab">
         <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> <span data-i18n="flowctl.label.name"></span></label><input type="text" id="node-input-name"></div>
@@ -572,6 +849,7 @@
 
 <script type="text/html" data-template-name="redkern-flowctl-meter">
     <div id="node-input-flowctl-problems" class="flowctl-problems" style="display:none"></div>
+    <div class="form-row flowctl-linked-row" style="display:none"><label><i class="fa fa-link"></i> <span data-i18n="flowctl.label.linked"></span></label><div id="node-input-flowctl-linked" class="flowctl-linked"></div></div>
     <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> <span data-i18n="flowctl.label.name"></span></label><input type="text" id="node-input-name"></div>
     <div class="form-row"><label for="node-input-config"><i class="fa fa-database"></i> <span data-i18n="flowctl.label.config"></span></label><input type="text" id="node-input-config"></div>
     <div class="form-row"><label for="node-input-window"><i class="fa fa-clock-o"></i> <span data-i18n="flowctl.label.window"></span></label>

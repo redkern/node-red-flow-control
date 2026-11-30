@@ -38,6 +38,21 @@ test('FLC-SEM-1 FLC-SEM-2 three slots across three pods, 30 concurrent requests:
   }
 });
 
+test('FLC-MET-2 semaphore exports its capacity alongside cluster usage', async () => {
+  const ctx = await load([acquire('a1', { max: 1 }), ...outputs]);
+  try {
+    const out = collect(['got']);
+    ctx.helper.getNode('a1').receive({ payload: 1 });
+    await waitFor(() => out.got.length === 1);
+    const { initializePalette } = require('../../lib/palette.js');
+    const metrics = initializePalette(ctx.RED).registry.render();
+    assert.match(metrics, /redkern_flowctl_semaphore_capacity\{node="a1"\} 1/);
+    assert.match(metrics, /redkern_flowctl_semaphore_in_use\{node="a1"\} 1/);
+  } finally {
+    await ctx.unload();
+  }
+});
+
 test('FLC-SEM-2 waitMs 0: no free slot goes to timeout at once; maxWaiting overflow is queue_full', async () => {
   const ctx = await load([acquire('a1', { max: 1 }), acquire('a2', { max: 1, waitMs: 2000, maxWaiting: 1 }), release, ...outputs]);
   try {

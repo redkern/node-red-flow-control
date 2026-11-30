@@ -2,9 +2,9 @@ name: ci
 on:
   push:
     branches: [main]
-    tags: ['v*']
   pull_request:
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 jobs:
@@ -12,15 +12,15 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       matrix:
-        node: [22, 24]
+        node: [22, 24, 26]
         node-red: ['4.1', '5']
     services:
       redis:
         image: redis:7.4
         ports: ['6379:6379']
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: ${{ matrix.node }}
       - run: npm ci
@@ -43,8 +43,8 @@ jobs:
   cluster:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Redis Cluster, 3 masters and 3 replicas
@@ -70,8 +70,8 @@ jobs:
         image: redis:7.4
         ports: ['6379:6379']
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - run: npm ci

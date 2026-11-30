@@ -1,0 +1,93 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: checks
+    runs-on: ubuntu-24.04
+    environment: npm
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - run: npm install --global npm@11.15.0
+      - run: npm ci
+      - name: Verify release identity
+        run: |
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const pkg = require('./package.json');
+          const lock = require('./package-lock.json');
+          const fail = (message) => {
+            console.error(message);
+            process.exit(1);
+          };
+          const tag = process.env.GITHUB_REF_NAME;
+          if (`v${pkg.version}` !== tag) fail(`tag ${tag} does not match package version ${pkg.version}`);
+          if (pkg.version.includes('-')) fail('prerelease versions are not published');
+          if (lock.version !== pkg.version || lock.packages[''].version !== pkg.version) {
+            fail('package-lock.json version differs from package.json');
+          }
+          const repository = `git+https://github.com/${process.env.GITHUB_REPOSITORY}.git`;
+          if (pkg.repository?.url !== repository) fail(`repository.url must be ${repository}`);
+          const changelog = fs.readFileSync('CHANGELOG.md', 'utf8');
+          const heading = changelog.split(/\r?\n/).find((line) => line.startsWith(`## ${pkg.version} - `));
+          if (!heading || !/^\d{4}-\d{2}-\d{2}$/.test(heading.slice(`## ${pkg.version} - `.length))) {
+            fail(`CHANGELOG.md needs a dated entry: ## ${pkg.version} - YYYY-MM-DD`);
+          }
+          NODE
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run verify:requirements
+      - run: npm run check:pack
+      - run: npm run check:editor
+      - run: npx --yes node-red-dev validate
+      - run: npm pack
+      - name: Smoke install the packed tarball
+        run: |
+          mkdir -p "$RUNNER_TEMP/smoke"
+          cd "$RUNNER_TEMP/smoke"
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund "$GITHUB_WORKSPACE"/redkern-node-red-flow-control-*.tgz
+          node - <<'NODE'
+          const palette = require('@redkern/node-red-flow-control');
+          const testing = require('@redkern/node-red-flow-control/testing');
+          if (typeof palette !== 'function') throw new TypeError('palette import is not a Node-RED registration function');
+          if (typeof testing.createFakeBackend !== 'function') throw new TypeError('testing subpath is missing createFakeBackend');
+          if (typeof testing.install !== 'function') throw new TypeError('testing subpath is missing install');
+          NODE
+      - name: Publish to npm
+        run: env -u NODE_AUTH_TOKEN npm publish redkern-node-red-flow-control-*.tgz --access public --provenance
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const version = process.env.GITHUB_REF_NAME.slice(1);
+          const lines = fs.readFileSync('CHANGELOG.md', 'utf8').split(/\r?\n/);
+          const start = lines.findIndex((line) => line.startsWith(`## ${version} - `));
+          if (start < 0) throw new Error(`Missing changelog entry for ${version}`);
+          let end = lines.findIndex((line, index) => index > start && line.startsWith('## '));
+          if (end < 0) end = lines.length;
+          fs.writeFileSync('release-notes.md', `${lines.slice(start + 1, end).join('\n').trim()}\n`);
+          NODE
+          gh release create "$GITHUB_REF_NAME" redkern-node-red-flow-control-*.tgz \
+            --title "$GITHUB_REF_NAME" --notes-file release-notes.md --verify-tag

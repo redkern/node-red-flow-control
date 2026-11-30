@@ -174,6 +174,22 @@ test('FLC-RTY-2 retry queue on real Redis survives a redeploy', { skip }, async 
   }
 });
 
+test('FLC-DUP-4 simple release on Redis deletes only the matching owner', { skip }, async () => {
+  const client = newClient();
+  await client.connect();
+  try {
+    const backend = createRedisBackend(client);
+    const key = `${prefix}:{simple}:dup:owner`;
+    assert.equal(await backend.setNx(key, 'd:new-owner', 10000), true);
+    assert.equal(await backend.releaseSimple(key, 'old-owner'), false);
+    assert.equal((await backend.readString(key)).value, 'd:new-owner');
+    assert.equal(await backend.releaseSimple(key, 'new-owner'), true);
+    assert.equal((await backend.readString(key)).value, null);
+  } finally {
+    await client.quit();
+  }
+});
+
 test(`FLC-MTR-1 meter script on real Redis (${mode}) aligns windows on Redis TIME`, { skip }, async () => {
   const client = newClient();
   await client.connect();

@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.0-rc.4 - 2026-11-26
+
+- Require kit 1.3 for its bounded FIFO queue and shared abort listener, reducing overhead under queued load.
+- Reject invalid Redis configuration rather than using a fallback key prefix or fail-open policy.
+- In simple dedupe mode, release uses a token-checked delete so an expired owner cannot remove a newer claim.
+- Alert on semaphore capacity actually being full for five minutes; expose its configured capacity as a metric.
+- Exercise Node.js 26 in CI.
+- Set the Redis-decision p99 acceptance threshold to 25 ms, based on the 22.45 ms local 10-minute run; same-AZ pod validation remains required.
+- The core link out (link mode) gets the badge too: one target jumps on click, several show their count and a `flow | node` menu. Return mode has no badge, it goes back to the caller.
+
+## 1.0.0-rc.3 - 2026-11-26
+
+- Badge menus read `flow | node` with an icon for the kind (link call, link out, pair, shared state), grouped by flow.
+- Editor texts added in this release fall back to English when the editor still has an older message catalog, so no raw `flowctl.*` keys show up.
+- FLC-UI-5: jump between linked nodes like a link call. A link badge on the node jumps on click, or opens a menu when there are several. The core link call with a static target gets the same badge and jumps to its link in. A link in shows how many link calls and link outs lead to it and lists them by tab. Every node dialog lists the paired and shared-state nodes with a go-to arrow; the editor action `redkern-flowctl:reveal-linked` jumps from the selected node, goes on to the next one on repeat and returns to the start.
+
 ## 1.0.0-rc.2 - 2026-11-23
 
 - FLC-LIM-1: the GCRA burst defaults to auto, `1 + ceil(50 ms / step)`, and to 1 when a slot is 1 s or longer. A fixed burst 1 lost every slot that no msg reached exactly on time: 1.1% at 10/s, about a third at 500/s. Flows saved with a number keep it; an empty field means auto. The editor shows the computed value.
