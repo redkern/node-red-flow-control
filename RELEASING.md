@@ -36,9 +36,11 @@ Trusted Publishing through OIDC. It rejects prerelease versions. Pushing a match
 automatically. Do not create a 1.0.0-or-later tag until the manual editor check and same-AZ acceptance above are
 complete.
 
-The initial `0.1.0` bootstrap release publishes under the `bootstrap` dist-tag, not `latest`, solely to register the
-package so npm Trusted Publishing can be configured. Installers must opt into it explicitly; it is not the production
-1.0.0 release.
+The initial `0.1.0` bootstrap release uses the `bootstrap` dist-tag solely to register the package so npm Trusted
+Publishing can be configured. npm may also create `latest` on a package's first publish, so the release workflow
+removes that default tag and verifies that `bootstrap` remains. If a bootstrap publish predates this cleanup step,
+dispatch `release.yml` with `remove_bootstrap_latest` checked. Installers must opt into `bootstrap`; it is not the
+production 1.0.0 release.
 
 The first publication bootstraps the npm package with `NPM_BOOTSTRAP_TOKEN` stored in the `npm` GitHub environment.
 After the 0.1.0 bootstrap publication succeeds, configure npm Trusted Publishing for GitHub Actions
