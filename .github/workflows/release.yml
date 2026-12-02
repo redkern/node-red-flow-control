@@ -3,13 +3,6 @@ name: release
 on:
   push:
     tags: ['v*']
-  workflow_dispatch:
-    inputs:
-      remove_bootstrap_latest:
-        description: Remove npm's default latest tag from the 0.1.0 bootstrap release
-        required: true
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -20,11 +13,9 @@ concurrency:
 
 jobs:
   checks:
-    if: github.event_name == 'push'
     uses: ./.github/workflows/ci.yml
 
   release:
-    if: github.event_name == 'push'
     needs: checks
     runs-on: ubuntu-24.04
     environment: npm
@@ -113,19 +104,3 @@ jobs:
           NODE
           gh release create "$GITHUB_REF_NAME" redkern-node-red-flow-control-*.tgz \
             --title "$GITHUB_REF_NAME" --notes-file release-notes.md --verify-tag
-
-  cleanup-bootstrap-latest:
-    if: github.event_name == 'workflow_dispatch' && inputs.remove_bootstrap_latest
-    runs-on: ubuntu-24.04
-    environment: npm
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-      - run: npm install --global npm@12.2.0
-      - name: Remove npm's default latest tag from bootstrap
-        run: env -u NODE_AUTH_TOKEN bash .github/scripts/remove-bootstrap-latest.sh
