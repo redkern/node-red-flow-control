@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0 - 2026-12-02
+
+Initial npm bootstrap publication from the 1.0.0 release candidate. Published under the `bootstrap` dist-tag, not
+`latest`, to register the package for Trusted Publishing setup. This is not the production 1.0.0 release.
+
 ## 1.0.0-rc.4 - 2026-11-26
 
 - Require kit 1.3 for its bounded FIFO queue and shared abort listener, reducing overhead under queued load.
@@ -35,7 +40,7 @@ Release candidate for a month in dev on copies of production flows.
 
 ## 1.0.0-beta.2 - 2026-11-23
 
-First implementation of the full specification (docs/spec.md), on `@redkern/node-red-kit` 1.2.0. Published as a GitHub Release tarball only; npm gets 1.0.0.
+First implementation of the full specification (docs/spec.md), on `@redkern/node-red-kit` 1.2.0. Published as a GitHub Release tarball; the later 0.1.0 npm bootstrap is not the production 1.0.0 release.
 
 - Config node on the kit shared Redis client; key layout `redkern:flc:{limiter}:<kind>:<key>`; fail-open and fail-closed policies with defaults by node kind.
 - dedupe and commit: `claim` (pending → done, CAS on token) and `simple` (`SET NX`) modes.

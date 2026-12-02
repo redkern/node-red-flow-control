@@ -30,11 +30,38 @@ acceptance run.
 ## npm publication
 
 The tag- and version-checked `.github/workflows/release.yml` reuses the full CI workflow, then audits production
-dependencies, verifies package metadata, smoke-installs the tarball, publishes with npm provenance through GitHub
-Actions Trusted Publishing, and creates the GitHub release. It rejects prerelease versions. Pushing a matching stable
-tag publishes automatically, so do not create one until the manual editor check and same-AZ acceptance above are
+dependencies, verifies package metadata, smoke-installs the tarball, publishes with npm provenance from GitHub
+Actions, and creates the GitHub release. The first publication uses the bootstrap token; later publications use npm
+Trusted Publishing through OIDC. It rejects prerelease versions. Pushing a matching stable tag publishes
+automatically. Do not create a 1.0.0-or-later tag until the manual editor check and same-AZ acceptance above are
 complete.
 
-Before tagging, configure npm Trusted Publishing for GitHub Actions (`redkern/node-red-flow-control`,
-`release.yml`, environment `npm`) with direct `npm publish` allowed, and create the `npm` GitHub environment.
+The initial `0.1.0` bootstrap release publishes under the `bootstrap` dist-tag, not `latest`, solely to register the
+package so npm Trusted Publishing can be configured. Installers must opt into it explicitly; it is not the production
+1.0.0 release.
+
+The first publication bootstraps the npm package with `NPM_BOOTSTRAP_TOKEN` stored in the `npm` GitHub environment.
+After the 0.1.0 bootstrap publication succeeds, configure npm Trusted Publishing for GitHub Actions
+(`redkern/node-red-flow-control`, `release.yml`, environment `npm`) with direct `npm publish` allowed, then remove
+the GitHub secret and revoke the npm token. Later releases use OIDC. Do not add required reviewers to the `npm`
+environment.
 Do not publish from a workstation.
+
+## Verify the npm-to-GitHub link
+
+After publication, verify the registry metadata and provenance before considering the release complete:
+
+1. `npm view @redkern/node-red-flow-control@X.Y.Z version repository.url dist.tarball dist.integrity` must show
+   version `X.Y.Z` and `git+https://github.com/redkern/node-red-flow-control.git`.
+2. In a clean temporary directory, install that exact version and run `npm audit signatures`:
+   ```sh
+   verify_dir="$(mktemp -d)"
+   npm install --prefix "$verify_dir" --ignore-scripts --no-audit --no-fund @redkern/node-red-flow-control@X.Y.Z
+   npm --prefix "$verify_dir" audit signatures
+   ```
+   The package must have a verified provenance attestation.
+3. On the npm package page, confirm provenance names `redkern/node-red-flow-control`,
+   `.github/workflows/release.yml`, and the commit for tag `vX.Y.Z`.
+
+The bootstrap release verifies the GitHub Actions source and provenance, but does not exercise tokenless OIDC
+publishing. Confirm OIDC on the next stable release after the bootstrap secret has been removed.

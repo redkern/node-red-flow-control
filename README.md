@@ -4,6 +4,9 @@ Flow control for Node-RED that holds across every pod of a deployment. Idempoten
 
 It replaces the core `delay` node in rate-limit mode, function nodes that count in `context`, and `setTimeout` retries: all of them work per process, so on HPA workers the limit multiplies by the pod count, a duplicate from another pod gets through and a pending retry is lost on restart.
 
+> **Status:** `0.1.0` bootstrap release under the `bootstrap` npm dist-tag; it is not `latest` or the production
+> `1.0.0` release.
+
 ![Example flow in the editor](https://raw.githubusercontent.com/redkern/node-red-flow-control/main/docs/editor.png)
 
 ## Requirements
@@ -15,7 +18,7 @@ It replaces the core `delay` node in rate-limit mode, function nodes that count 
 ## Install
 
 ```sh
-npm install @redkern/node-red-flow-control
+npm install @redkern/node-red-flow-control@bootstrap
 ```
 
 Import **Menu → Import → Examples → @redkern/node-red-flow-control → flow-control basics** and set `REDIS_HOST`.
