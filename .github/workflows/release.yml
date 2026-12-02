@@ -126,7 +126,6 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-          registry-url: https://registry.npmjs.org
       - run: npm install --global npm@12.2.0
       - name: Remove npm's default latest tag from bootstrap
         run: env -u NODE_AUTH_TOKEN bash .github/scripts/remove-bootstrap-latest.sh
