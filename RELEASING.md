@@ -37,9 +37,9 @@ automatically. Do not create a 1.0.0-or-later tag until the manual editor check 
 complete.
 
 The initial `0.1.0` bootstrap release uses the `bootstrap` dist-tag solely to register the package so npm Trusted
-Publishing can be configured. npm may also create `latest` on a package's first publish, so the release workflow
-removes that default tag and verifies that `bootstrap` remains. If a bootstrap publish predates this cleanup step,
-dispatch `release.yml` with `remove_bootstrap_latest` checked. Installers must opt into `bootstrap`; it is not the
+Publishing can be configured. npm may also create `latest` on a package's first publish. Removing that tag requires
+interactive 2FA, so after publication run `npm dist-tag rm @redkern/node-red-flow-control latest` from an authenticated
+workstation and verify `bootstrap` still points to `0.1.0`. Installers must opt into `bootstrap`; it is not the
 production 1.0.0 release.
 
 The first publication bootstraps the npm package with `NPM_BOOTSTRAP_TOKEN` stored in the `npm` GitHub environment.

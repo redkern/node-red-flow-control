@@ -3,13 +3,6 @@ name: release
 on:
   push:
     tags: ['v*']
-  workflow_dispatch:
-    inputs:
-      remove_bootstrap_latest:
-        description: Remove npm's default latest tag from the 0.1.0 bootstrap release
-        required: true
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -20,11 +13,9 @@ concurrency:
 
 jobs:
   checks:
-    if: github.event_name == 'push'
     uses: ./.github/workflows/ci.yml
 
   release:
-    if: github.event_name == 'push'
     needs: checks
     runs-on: ubuntu-24.04
     environment: npm
@@ -97,11 +88,6 @@ jobs:
           fi
         env:
           NPM_BOOTSTRAP_TOKEN: ${{ secrets.NPM_BOOTSTRAP_TOKEN }}
-      - name: Remove npm's default latest tag from bootstrap
-        if: github.ref == 'refs/tags/v0.1.0'
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_BOOTSTRAP_TOKEN }}
-        run: bash .github/scripts/remove-bootstrap-latest.sh
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -118,21 +104,3 @@ jobs:
           NODE
           gh release create "$GITHUB_REF_NAME" redkern-node-red-flow-control-*.tgz \
             --title "$GITHUB_REF_NAME" --notes-file release-notes.md --verify-tag
-
-  cleanup-bootstrap-latest:
-    if: github.event_name == 'workflow_dispatch' && inputs.remove_bootstrap_latest
-    runs-on: ubuntu-24.04
-    environment: npm
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          registry-url: https://registry.npmjs.org
-      - run: npm install --global npm@11.15.0
-      - name: Remove npm's default latest tag from bootstrap
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_BOOTSTRAP_TOKEN }}
-        run: bash .github/scripts/remove-bootstrap-latest.sh
