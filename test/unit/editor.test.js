@@ -16,10 +16,11 @@ function lookup(key) {
 }
 
 /** Runs the editor script against a minimal RED with the given nodes on the canvas. */
-function loadEditor(nodes) {
+function loadEditor(nodes, initialInputs = {}) {
   const defs = {};
   const events = {};
   const tabs = [];
+  const inputs = { ...initialInputs };
   const RED = {
     _: (key, vars) => {
       const text = lookup(key.split(':')[1]) || key;
@@ -47,7 +48,22 @@ function loadEditor(nodes) {
   const revealed = [];
   const notes = [];
   let selected = [];
-  const $ = () => new Proxy(function () {}, { get: () => $ , apply: () => $() });
+  const $ = (selector) => {
+    let proxy;
+    proxy = new Proxy(function () {}, {
+      get: (_, property) => property === 'val'
+        ? function (value) {
+          if (arguments.length) {
+            inputs[selector] = value;
+            return proxy;
+          }
+          return inputs[selector];
+        }
+        : () => proxy,
+      apply: () => proxy
+    });
+    return proxy;
+  };
   const document = {
     createElementNS: () => ({
       listeners: {}, children: [], setAttribute() {}, appendChild(child) { this.children.push(child); },
@@ -55,7 +71,7 @@ function loadEditor(nodes) {
     })
   };
   vm.runInNewContext(script, { RED, $, console, setTimeout, document });
-  return { defs, events, tabs, actions, revealed, notes, annotations, menus, select: (id) => { selected = nodes.filter((n) => n.id === id); } };
+  return { defs, events, tabs, actions, revealed, notes, annotations, menus, inputs, select: (id) => { selected = nodes.filter((n) => n.id === id); } };
 }
 
 function node(type, extra) {
@@ -104,6 +120,7 @@ test('FLC-UI-1 default labels describe the rule', () => {
   assert.equal(label('redkern-flowctl-acquire', { limiter: 'snowflake', max: 3 }), 'snowflake · 3');
   assert.equal(label('redkern-flowctl-retry', { limiter: 'push', maxAttempts: 5 }), 'push · 5x exp');
   assert.equal(label('redkern-flowctl-meter', { limiter: 'rides-in', window: '1min' }), 'rides-in · 1 min');
+  assert.equal(label('redkern-flowctl-meter', { limiter: 'rides-in', window: '10s' }), 'rides-in · 10 sec');
   assert.equal(label('redkern-flowctl-limit', { name: 'custom' }), 'custom');
   assert.equal(defs['redkern-flowctl-limit'].labelStyle.call({}), 'node_label_italic');
   for (const [type, def] of Object.entries(defs)) {
@@ -114,6 +131,21 @@ test('FLC-UI-1 default labels describe the rule', () => {
   }
   const uk = JSON.parse(fs.readFileSync(path.join(__dirname, '../../nodes/locales/uk/flowctl.json'), 'utf8'));
   assert.deepEqual(Object.keys(uk.flowctl).sort(), Object.keys(catalog.flowctl).sort(), 'uk catalog has every section');
+});
+
+test('FLC-UI meter migrates saved legacy windows to the new interval fields', () => {
+  const legacy = node('redkern-flowctl-meter', { id: 'm', window: '10s' });
+  const editor = loadEditor([legacy], {
+    '#node-input-frequency': 'min',
+    '#node-input-interval': 1,
+    '#node-input-window': '10s'
+  });
+  const def = editor.defs['redkern-flowctl-meter'];
+  def.oneditprepare.call(legacy);
+  assert.equal(editor.inputs['#node-input-frequency'], 'sec');
+  assert.equal(editor.inputs['#node-input-interval'], 10);
+  def.oneditsave.call(legacy);
+  assert.equal(editor.inputs['#node-input-window'], '', 'new config no longer relies on legacy window');
 });
 
 test('FLC-UI-3 sidebar "flow control" with fa-filter appears once flow-control nodes exist', () => {

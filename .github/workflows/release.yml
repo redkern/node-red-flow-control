@@ -75,19 +75,8 @@ jobs:
           NODE
       - name: Publish to npm
         run: |
-          tarballs=(redkern-node-red-flow-control-*.tgz)
-          if [ "$GITHUB_REF_NAME" = "v0.1.0" ]; then
-            publish_args=("${tarballs[@]}" --access public --provenance --tag bootstrap)
-          else
-            publish_args=("${tarballs[@]}" --access public --provenance --tag latest)
-          fi
-          if [ -n "$NPM_BOOTSTRAP_TOKEN" ]; then
-            NODE_AUTH_TOKEN="$NPM_BOOTSTRAP_TOKEN" npm publish "${publish_args[@]}"
-          else
-            env -u NODE_AUTH_TOKEN npm publish "${publish_args[@]}"
-          fi
-        env:
-          NPM_BOOTSTRAP_TOKEN: ${{ secrets.NPM_BOOTSTRAP_TOKEN }}
+          env -u NODE_AUTH_TOKEN npm publish redkern-node-red-flow-control-*.tgz \
+            --access public --provenance --tag latest
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}

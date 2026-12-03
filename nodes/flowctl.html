@@ -569,7 +569,22 @@
 
     RED.nodes.registerType("redkern-flowctl-meter", base({
         defaults: common({
-            window: { value: "1min" },
+            window: { value: "" },
+            frequency: { value: "min" },
+            interval: {
+                value: 1,
+                required: true,
+                validate: function (v) {
+                    const factors = { sec: 1, min: 60, hour: 3600 };
+                    const interval = Number(v);
+                    return Number.isInteger(interval) && interval >= 1 && interval * (factors[$("#node-input-frequency").val()] || 0) <= 3600;
+                }
+            },
+            estimation: { value: false },
+            ignore: { value: false },
+            pauseAtStartup: { value: false },
+            topicDependent: { value: false },
+            reportFormat: { value: "legacy" },
             groupBy: { value: "" },
             groupByType: { value: "msg" }
         }),
@@ -577,10 +592,36 @@
         inputLabels: function () { return t("ports.msg"); },
         outputLabels: function (i) { return [t("ports.report"), t("ports.msg")][i]; },
         label: function () {
-            const w = { "1s": "1 s", "10s": "10 s", "1min": "1 min", "5min": "5 min" }[this.window] || this.window;
+            const legacy = { "1s": [1, "sec"], "10s": [10, "sec"], "1min": [1, "min"], "5min": [5, "min"] }[this.window];
+            const migrated = legacy && (!Object.hasOwn(this, "frequency") || !Object.hasOwn(this, "interval"));
+            const interval = migrated ? legacy[0] : this.interval;
+            const frequency = migrated ? legacy[1] : this.frequency;
+            const w = interval && frequency ? interval + " " + frequency : this.window;
             return this.name || ((this.limiter || "msg rate") + " · " + w);
         },
-        oneditprepare: function () { keyInput("groupBy", "groupByType"); showProblems(this); }
+        oneditprepare: function () {
+            keyInput("groupBy", "groupByType");
+            const frequency = $("#node-input-frequency");
+            const interval = $("#node-input-interval");
+            if (!Object.hasOwn(this, "frequency") || !Object.hasOwn(this, "interval")) {
+                const legacy = { "1s": [1, "sec"], "10s": [10, "sec"], "1min": [1, "min"], "5min": [5, "min"] }[this.window];
+                if (legacy) {
+                    interval.val(legacy[0]);
+                    frequency.val(legacy[1]);
+                }
+            }
+            function updateIntervalBounds() {
+                const max = { sec: 3600, min: 60, hour: 1 }[frequency.val()] || 1;
+                interval.attr("max", max);
+                if (Number(interval.val()) > max) interval.val(max);
+            }
+            frequency.on("change", updateIntervalBounds);
+            updateIntervalBounds();
+            showProblems(this);
+        },
+        oneditsave: function () {
+            $("#node-input-window").val("");
+        }
     }));
 
     // FLC-UI-3: sidebar with every limiter of this instance, live from Redis.
@@ -852,9 +893,17 @@
     <div class="form-row flowctl-linked-row" style="display:none"><label><i class="fa fa-link"></i> <span data-i18n="flowctl.label.linked"></span></label><div id="node-input-flowctl-linked" class="flowctl-linked"></div></div>
     <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> <span data-i18n="flowctl.label.name"></span></label><input type="text" id="node-input-name"></div>
     <div class="form-row"><label for="node-input-config"><i class="fa fa-database"></i> <span data-i18n="flowctl.label.config"></span></label><input type="text" id="node-input-config"></div>
-    <div class="form-row"><label for="node-input-window"><i class="fa fa-clock-o"></i> <span data-i18n="flowctl.label.window"></span></label>
-        <select id="node-input-window"><option value="1s">1 s</option><option value="10s">10 s</option><option value="1min">1 min</option><option value="5min">5 min</option></select></div>
+    <input type="hidden" id="node-input-window">
+    <div class="form-row"><label for="node-input-interval"><i class="fa fa-clock-o"></i> <span data-i18n="flowctl.label.interval"></span></label>
+        <input type="number" id="node-input-interval" min="1" max="60" style="width:120px">
+        <select id="node-input-frequency" style="width:140px"><option value="sec" data-i18n="flowctl.unit.sec"></option><option value="min" data-i18n="flowctl.unit.min"></option><option value="hour" data-i18n="flowctl.unit.hour"></option></select></div>
+    <div class="form-row"><label for="node-input-estimation"><i class="fa fa-line-chart"></i> <span data-i18n="flowctl.label.estimation"></span></label><input type="checkbox" id="node-input-estimation" style="display:inline-block;width:auto;vertical-align:top"></div>
+    <div class="form-row"><label for="node-input-ignore"><i class="fa fa-eye-slash"></i> <span data-i18n="flowctl.label.ignore"></span></label><input type="checkbox" id="node-input-ignore" style="display:inline-block;width:auto;vertical-align:top"></div>
+    <div class="form-row"><label for="node-input-pauseAtStartup"><i class="fa fa-pause"></i> <span data-i18n="flowctl.label.pauseAtStartup"></span></label><input type="checkbox" id="node-input-pauseAtStartup" style="display:inline-block;width:auto;vertical-align:top"></div>
+    <div class="form-row"><label for="node-input-topicDependent"><i class="fa fa-tags"></i> <span data-i18n="flowctl.label.topicDependent"></span></label><input type="checkbox" id="node-input-topicDependent" style="display:inline-block;width:auto;vertical-align:top"></div>
     <div class="form-row"><label for="node-input-groupBy"><i class="fa fa-object-group"></i> <span data-i18n="flowctl.label.groupBy"></span></label><input type="text" id="node-input-groupBy" style="width:70%"><input type="hidden" id="node-input-groupByType"></div>
+    <div class="form-row"><label for="node-input-reportFormat"><i class="fa fa-exchange"></i> <span data-i18n="flowctl.label.reportFormat"></span></label>
+        <select id="node-input-reportFormat"><option value="legacy" data-i18n="flowctl.option.legacyReport"></option><option value="msg-speed" data-i18n="flowctl.option.msgSpeedReport"></option></select></div>
     <div class="form-row"><label for="node-input-limiter"><i class="fa fa-filter"></i> <span data-i18n="flowctl.label.limiter"></span></label><input type="text" id="node-input-limiter" data-i18n="[placeholder]flowctl.placeholder.limiter"></div>
     <div class="form-row"><label for="node-input-onRedisDown"><i class="fa fa-random"></i> <span data-i18n="flowctl.label.onRedisDown"></span></label>
         <select id="node-input-onRedisDown"><option value="config" data-i18n="flowctl.option.fromConfigOpen"></option><option value="fail-open" data-i18n="flowctl.option.failOpen"></option></select></div>

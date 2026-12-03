@@ -145,21 +145,29 @@
 </script>
 
 <script type="text/html" data-help-name="redkern-flowctl-meter">
-    <p>Counts messages per window across all pods and passes every msg on unchanged.</p>
+    <p>Measures the message rate in a moving window, coordinated across pods through Redis, and passes every input msg through unchanged.</p>
     <h3>Inputs</h3>
-    <dl class="message-properties"><dt class="optional">group property <span class="property-type">string</span></dt><dd>for example a city or a campaign.</dd></dl>
+    <dl class="message-properties">
+        <dt class="optional">msg.topic <span class="property-type">string</span></dt><dd>when topic-dependent statistics are enabled, messages are measured separately per topic.</dd>
+        <dt class="optional">msg.speed_reset <span class="property-type">boolean</span></dt><dd>reset measurements and resume measurement.</dd>
+        <dt class="optional">msg.speed_pause <span class="property-type">boolean</span></dt><dd>pause measurement.</dd>
+        <dt class="optional">msg.speed_resume <span class="property-type">boolean</span></dt><dd>resume measurement.</dd>
+    </dl>
     <h3>Outputs</h3>
     <ol class="node-ports">
         <li>report
-            <dl class="message-properties"><dt>payload <span class="property-type">object</span></dt><dd><code>{ count, ratePerSec, window, from, to, groups? }</code>, once per window on one pod.</dd></dl>
+            <dl class="message-properties">
+                <dt>payload <span class="property-type">object or number</span></dt>
+                <dd>the backward-compatible object is the default; select <i>msg-speed-compatible</i> for numeric payload and the <code>frequency</code>, <code>interval</code>, <code>intervalAndFrequency</code>, and optional <code>topic</code> fields. Reports update once per second from one pod.</dd>
+            </dl>
         </li>
         <li>msg
             <dl class="message-properties"><dt>payload <span class="property-type">any</span></dt><dd>the input msg, without delay.</dd></dl>
         </li>
     </ol>
     <h3>Details</h3>
-    <p>Each pod sums locally and writes to Redis once a second; windows follow Redis time. The report comes about 1.5 s after the window ends.
-    Groups: top 20, the rest in <code>other</code>. Redis down: the pod reports its own count with <code>degraded: true</code>.</p>
+    <p>Each pod batches locally and writes to Redis once a second. Windows use Redis time and are bounded to one hour. Topic-specific pause, resume, and reset controls apply across the cluster. During startup, measurements can be estimated or suppressed; the node can also start paused.
+    In backward-compatible grouped reports, the top 20 groups are included and the remainder is folded into <code>other</code>. If Redis is down, the pod reports its own moving window with <code>degraded: true</code>.</p>
     <h3>References</h3>
     <ul><li><a href="https://github.com/redkern/node-red-flow-control#msg-rate">README: msg rate</a></li></ul>
 </script>

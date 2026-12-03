@@ -196,12 +196,30 @@ test(`FLC-MTR-1 meter script on real Redis (${mode}) aligns windows on Redis TIM
   try {
     const backend = createRedisBackend(client);
     const base = `${prefix}:{mtr}:mtr`;
-    const first = await backend.meterFlush(base, { buckets: [], ttlMs: 10000 });
-    const start = first.now - (first.now % 1000);
-    await backend.meterFlush(base, { buckets: [[start, 7, [['kyiv', 4], ['lviv', 3]]]], ttlMs: 10000 });
-    const report = await backend.meterFlush(base, { buckets: [], reportStart: start, ttlMs: 10000 });
+    const options = { windowSlots: 5, stepMs: 1000, retentionSlots: 11, grouped: true, pauseAtStartup: false, ttlMs: 30000 };
+    const first = await backend.meterFlush(base, { ...options, buckets: [] });
+    await new Promise((resolve) => setTimeout(resolve, 2200));
+    const [seconds, microseconds] = await client.time();
+    const currentSlot = Math.floor((Number(seconds) * 1000 + Number(microseconds) / 1000) / options.stepMs);
+    const report = await backend.meterFlush(base, {
+      ...options,
+      generation: first.generation,
+      buckets: [[currentSlot - 2, 7, [['kyiv', 4], ['lviv', 3]]]]
+    });
+    assert.equal(report.reportReady, true);
     assert.equal(report.total, 7);
     assert.deepEqual(Object.fromEntries(report.groups), { kyiv: 4, lviv: 3 });
+    assert.ok(report.reportEndSlot >= currentSlot - 2 && report.reportEndSlot <= currentSlot - 1);
+    const paused = await backend.meterControl(base, { ...options, action: 'pause', group: 'kyiv' });
+    assert.equal(paused.generation, first.generation, 'topic controls do not invalidate unrelated topic batches');
+    assert.equal(paused.groupGenerations.find(([group]) => group === 'kyiv')[1], 1);
+    const afterPause = await backend.meterFlush(base, {
+      ...options,
+      generation: paused.generation,
+      report: false,
+      buckets: [[currentSlot, 12, [['kyiv', 5, 0], ['lviv', 7, 0]]]]
+    });
+    assert.equal(afterPause.groupGenerations.find(([group]) => group === 'kyiv')[1], 1);
     assert.ok(createCoord(client));
   } finally {
     await client.quit();

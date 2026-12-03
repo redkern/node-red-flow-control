@@ -4,9 +4,6 @@ Flow control for Node-RED that holds across every pod of a deployment. Idempoten
 
 It replaces the core `delay` node in rate-limit mode, function nodes that count in `context`, and `setTimeout` retries: all of them work per process, so on HPA workers the limit multiplies by the pod count, a duplicate from another pod gets through and a pending retry is lost on restart.
 
-> **Status:** `0.1.0` bootstrap release under the `bootstrap` npm dist-tag; it is not `latest` or the production
-> `1.0.0` release.
-
 ![Example flow in the editor](https://raw.githubusercontent.com/redkern/node-red-flow-control/main/docs/editor.png)
 
 ## Requirements
@@ -18,7 +15,7 @@ It replaces the core `delay` node in rate-limit mode, function nodes that count 
 ## Install
 
 ```sh
-npm install @redkern/node-red-flow-control@bootstrap
+npm install @redkern/node-red-flow-control
 ```
 
 Import **Menu → Import → Examples → @redkern/node-red-flow-control → flow-control basics** and set `REDIS_HOST`.
@@ -34,7 +31,7 @@ Import **Menu → Import → Examples → @redkern/node-red-flow-control → flo
 | acquire | acquired, timeout | Takes a slot of a cluster-wide semaphore; lease with fencing token, auto-renewed |
 | release | released | Returns the slot named in the msg |
 | retry | retry, dlq | Exponential backoff with full jitter kept in a Redis queue; after the last attempt, `dlq` |
-| msg rate | report, msg | Messages per window across all pods; one report per window from one pod |
+| msg rate | report, msg | Moving message rate across all pods; reports update once a second from one pod |
 
 Every node writes only `msg.redkern.flowctl` and never touches `msg.payload`:
 
@@ -90,7 +87,9 @@ Wire `retry` back to the node that failed and `dlq` wherever dead letters go (a 
 
 ## Msg rate
 
-Each pod sums locally and writes once a second. Windows follow Redis time; the report `{ count, ratePerSec, window, from, to, groups }` comes about 1.5 s after the window ends, from one pod chosen by `tickLock`. Groups keep the top 20 and fold the rest into `other`.
+Choose a rolling window from 1 second to 1 hour. Each pod batches locally, and a single Redis script per second flushes the batch and claims a cluster-wide report. Reports use Redis time and trail the measured window by about two seconds so other pods can flush their batches first. The default report payload remains `{ count, ratePerSec, window, from, to, groups }`; choose **msg-speed** for a numeric `payload` with `frequency`, `interval`, `intervalAndFrequency`, and, with topic-dependent statistics, the original `topic`. The second output passes every input message through unchanged.
+
+**Estimate during startup** extrapolates the count to the full window; **Suppress reports during startup** waits until the window has elapsed. **Pause at startup** starts the shared meter paused. With topic-dependent statistics enabled, `msg.speed_reset`, `msg.speed_pause`, and `msg.speed_resume` control all pods; include `msg.topic` to affect only that topic, or omit it to affect all topics. Redis-down reports count only this pod and include `degraded: true`.
 
 ## Jumping between linked nodes
 
@@ -136,6 +135,45 @@ The fake runs on kit's in-memory `coord`, so flows with these nodes run in CI wi
 There is no older production node to migrate from: replace `delay` rate limits, function-node counters and `setTimeout` retries by hand. Checklist: pick a limiter name per shared limit; move each limit into a node config (it leaves `context`); add commit and release nodes; set Redis-down behaviour per node; check the dashboard after deploy.
 
 ## Development
+
+### Local Node-RED and TLS Redis with Docker Compose
+
+This development stack binds the Node-RED editor to `127.0.0.1:35880` and Redis TLS to
+`127.0.0.1:35379`. It uses a self-signed certificate and no Redis password, so keep it local and do not expose these
+ports publicly.
+
+```sh
+mkdir -p .dev/tls
+openssl req -x509 -newkey rsa:2048 -nodes -days 30 \
+  -keyout .dev/tls/server.key \
+  -out .dev/tls/server.crt \
+  -subj '/CN=redis' \
+  -addext 'basicConstraints=critical,CA:TRUE' \
+  -addext 'subjectAltName=DNS:redis,DNS:localhost,IP:127.0.0.1'
+docker compose -f compose.dev.yml up -d
+```
+
+Open `http://127.0.0.1:35880`, import the **flow-control basics** example, and enable **Redis TLS** on its config
+node. The Compose `palette-install` service installs this checkout into the Node-RED data volume before the editor
+starts. After changing the checkout, rerun `docker compose -f compose.dev.yml run --rm palette-install`, then restart
+the Node-RED service. For remote browser access, use an SSH tunnel rather than binding the editor or Redis to a public
+interface.
+
+To run the Redis GCRA preflight from the checkout on the host:
+
+```sh
+npm ci
+NODE_EXTRA_CA_CERTS="$PWD/.dev/tls/server.crt" \
+REDKERN_TEST_REDIS=127.0.0.1:35379 \
+REDKERN_TEST_REDIS_TLS=1 \
+LOAD_DURATION_S=600 \
+LOAD_RATE=2000 \
+LOAD_LIMIT=2000 \
+npm run test:load
+```
+
+The report measures direct GCRA decisions against Redis; it does not exercise all flow-control nodes or prove the
+multi-pod staging acceptance requirement.
 
 ```sh
 npm test                                              # unit tests on the fake backend

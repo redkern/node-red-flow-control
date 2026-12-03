@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load, collect, waitFor, sleep, createFakeBackend } = require('./helpers.js');
+const { createVirtualClock } = require('../../testing.js');
 const { topGroups } = require('../../lib/nodes/meter.js');
 
 function meter(id, extra) {
@@ -17,7 +18,11 @@ test('FLC-MTR-1 FLC-MTR-2 three pods at 100 msg/s: one report per window with ab
     const nodes = ['m1', 'm2', 'm3'].map((id) => ctx.helper.getNode(id));
     const startedAt = Date.now();
     const timer = setInterval(() => { for (const node of nodes) for (let i = 0; i < 10; i += 1) node.receive({ payload: i }); }, 100);
-    await sleep(4200);
+    await sleep(1200);
+    const callsAtStart = ctx.backend.calls.total;
+    await sleep(2100);
+    assert.ok(ctx.backend.calls.total - callsAtStart <= 9, 'one Redis backend request per pod per second, with scheduling tolerance');
+    await sleep(900);
     clearInterval(timer);
     const stoppedAt = Date.now();
     await waitFor(() => out.report.some((msg) => Date.parse(msg.payload.to) >= stoppedAt), 8000);
@@ -34,6 +39,106 @@ test('FLC-MTR-1 FLC-MTR-2 three pods at 100 msg/s: one report per window with ab
     assert.equal(out.pass[0].redkern, undefined, 'msg passes unchanged');
   } finally {
     await ctx.unload();
+  }
+});
+
+test('FLC-MTR-2 msg-speed output preserves original topics and cluster controls', async () => {
+  const ctx = await load([
+    meter('m1', { frequency: 'sec', interval: 1, reportFormat: 'msg-speed', topicDependent: true }),
+    ...outputs
+  ]);
+  let north;
+  let active;
+  let resumed;
+  let southAfterReset;
+  try {
+    const out = collect(['report', 'pass']);
+    const node = ctx.helper.getNode('m1');
+    north = setInterval(() => node.receive({ payload: 'event', topic: 'north' }), 20);
+    await waitFor(() => out.report.some((msg) => msg.topic === 'north'), 6000);
+    clearInterval(north);
+    const firstNorth = out.report.find((msg) => msg.topic === 'north');
+    assert.equal(typeof firstNorth.payload, 'number');
+    assert.equal(firstNorth.frequency, 'sec');
+    assert.equal(firstNorth.interval, 1);
+    assert.equal(firstNorth.intervalAndFrequency, '1 sec');
+    node.receive({ payload: 'event without topic' });
+    await waitFor(() => out.report.some((msg) => msg.topic === 'all_topics'), 4000);
+
+    node.receive({ speed_pause: true, topic: 'north' });
+    await waitFor(() => out.pass.some((msg) => msg.speed_pause === true));
+    const northBeforePause = out.report.filter((msg) => msg.topic === 'north').length;
+    active = setInterval(() => {
+      node.receive({ payload: 'event', topic: 'north' });
+      node.receive({ payload: 'event', topic: 'south' });
+    }, 20);
+    await sleep(2400);
+    clearInterval(active);
+    assert.equal(out.report.filter((msg) => msg.topic === 'north').length, northBeforePause, 'paused topic is suppressed');
+    assert.ok(out.report.some((msg) => msg.topic === 'south'), 'other topics keep reporting');
+
+    node.receive({ speed_resume: true, topic: 'north' });
+    resumed = setInterval(() => node.receive({ payload: 'event', topic: 'north' }), 20);
+    await waitFor(() => out.report.filter((msg) => msg.topic === 'north').length > northBeforePause, 6000);
+    clearInterval(resumed);
+    const pausePass = out.pass.find((msg) => msg.speed_pause === true);
+    assert.equal(pausePass.topic, 'north', 'control message passes through unchanged');
+    assert.equal(pausePass.redkern, undefined);
+
+    const northBeforeReset = out.report.filter((msg) => msg.topic === 'north').length;
+    node.receive({ speed_reset: true, topic: 'north' });
+    await waitFor(() => out.pass.some((msg) => msg.speed_reset === true));
+    southAfterReset = setInterval(() => node.receive({ payload: 'event', topic: 'south' }), 20);
+    await sleep(3200);
+    assert.equal(out.report.filter((msg) => msg.topic === 'north').length, northBeforeReset, 'topic reset removes only that topic history');
+    assert.ok(out.report.filter((msg) => msg.topic === 'south').length > 0, 'unreset topic continues reporting');
+  } finally {
+    clearInterval(north);
+    clearInterval(active);
+    clearInterval(resumed);
+    clearInterval(southAfterReset);
+    await ctx.unload();
+  }
+});
+
+test('FLC-MTR-2 startup estimation extrapolates counts and ignore suppresses immature windows', async () => {
+  const estimationClock = createVirtualClock(Date.now());
+  const estimationBackend = createFakeBackend({ clock: estimationClock });
+  const estimationCtx = await load([
+    meter('m1', { frequency: 'sec', interval: 10, reportFormat: 'msg-speed', estimation: true }),
+    ...outputs
+  ], { backend: estimationBackend });
+  try {
+    const out = collect(['report']);
+    const node = estimationCtx.helper.getNode('m1');
+    for (let i = 0; i < 5; i += 1) node.receive({ payload: i });
+    await sleep(1100);
+    estimationClock.advance(5000);
+    await waitFor(() => out.report.length > 0, 2500);
+    assert.ok(out.report[0].payload > 5, `estimated count ${out.report[0].payload}`);
+  } finally {
+    await estimationCtx.unload();
+  }
+
+  const ignoreClock = createVirtualClock(Date.now());
+  const ignoreBackend = createFakeBackend({ clock: ignoreClock });
+  const ignoreCtx = await load([
+    meter('m1', { frequency: 'sec', interval: 10, reportFormat: 'msg-speed', ignore: true }),
+    ...outputs
+  ], { backend: ignoreBackend });
+  try {
+    const out = collect(['report']);
+    const node = ignoreCtx.helper.getNode('m1');
+    await sleep(1100);
+    ignoreClock.advance(5000);
+    await sleep(1100);
+    assert.equal(out.report.length, 0, 'startup report stays suppressed');
+    for (let i = 0; i < 5; i += 1) node.receive({ payload: i });
+    ignoreClock.advance(7000);
+    await waitFor(() => out.report.length > 0, 2500);
+    assert.equal(typeof out.report[0].payload, 'number');
+  } finally {
+    await ignoreCtx.unload();
   }
 });
 

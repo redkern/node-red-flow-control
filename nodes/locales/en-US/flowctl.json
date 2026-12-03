@@ -36,7 +36,13 @@
       "pollMs": "Poll (ms)",
       "batch": "Batch",
       "window": "Window",
+      "interval": "Window length",
+      "estimation": "Estimate during startup",
+      "ignore": "Suppress reports during startup",
+      "pauseAtStartup": "Pause at startup",
+      "topicDependent": "Separate statistics by msg.topic",
       "groupBy": "Group by",
+      "reportFormat": "Report format",
       "redisMode": "Mode",
       "redisHost": "Host",
       "redisPort": "Port",
@@ -66,6 +72,8 @@
       "releaseClaim": "release: allow redelivery",
       "gcra": "GCRA: rate and burst",
       "window": "window: N in last T",
+      "legacyReport": "Flow Control object payload (backward compatible)",
+      "msgSpeedReport": "msg-speed-compatible messages",
       "global": "global",
       "perKey": "per key",
       "drop": "drop to 2nd output",
@@ -77,6 +85,11 @@
       "min": "minutes",
       "h": "hours",
       "d": "days"
+    },
+    "unit": {
+      "sec": "seconds",
+      "min": "minutes",
+      "hour": "hours"
     },
     "placeholder": {
       "limiter": "node id",
@@ -157,7 +170,8 @@
       "retryQueue": "delayed __delayed__ ready __ready__",
       "meterWaiting": "waiting window",
       "meterAll": "__count__/__window__ all pods",
-      "meterPod": "__count__/__window__ this pod"
+      "meterPod": "__count__/__window__ this pod",
+      "meterPaused": "paused"
     },
     "linked": {
       "pair": "pair",

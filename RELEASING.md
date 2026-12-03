@@ -39,14 +39,14 @@ complete.
 The initial `0.1.0` bootstrap release uses the `bootstrap` dist-tag solely to register the package so npm Trusted
 Publishing can be configured. npm also creates `latest` on a package's first publish, even when publishing with
 `--tag bootstrap`; attempts to remove `latest` currently fail with `400 Dist-tag request rejected`. Keep the tag as-is
-until the first stable release publishes with `--tag latest`, which advances it to that stable version. Until then,
-installers must explicitly opt into `bootstrap`; `0.1.0` is not the production release.
+for the bootstrap release; the stable release publishes with `--tag latest` and advances it to 1.0.0. The bootstrap
+version remains available as `@bootstrap`.
 
-The first publication bootstraps the npm package with `NPM_BOOTSTRAP_TOKEN` stored in the `npm` GitHub environment.
-After the 0.1.0 bootstrap publication succeeds, configure npm Trusted Publishing for GitHub Actions
-(`redkern/node-red-flow-control`, `release.yml`, environment `npm`) with direct `npm publish` allowed, then remove
-the GitHub secret and revoke the npm token. Later releases use OIDC. Do not add required reviewers to the `npm`
-environment.
+The already-published `0.1.0` bootstrap used `NPM_BOOTSTRAP_TOKEN`. Before stable publication, configure npm Trusted
+Publishing for GitHub Actions (`redkern/node-red-flow-control`, `release.yml`, environment `npm`) with direct
+`npm publish` allowed. The stable workflow intentionally does not read the bootstrap secret and publishes only via
+OIDC; it must fail rather than fall back to a token. After OIDC publication is verified, remove the GitHub secret and
+revoke the old npm token. Do not add required reviewers to the `npm` environment.
 Do not publish from a workstation.
 
 ## Verify the npm-to-GitHub link
@@ -66,4 +66,4 @@ After publication, verify the registry metadata and provenance before considerin
    `.github/workflows/release.yml`, and the commit for tag `vX.Y.Z`.
 
 The bootstrap release verifies the GitHub Actions source and provenance, but does not exercise tokenless OIDC
-publishing. Confirm OIDC on the next stable release after the bootstrap secret has been removed.
+publishing. The stable workflow uses OIDC only; verify its provenance after the first stable publication.

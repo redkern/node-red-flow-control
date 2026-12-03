@@ -36,7 +36,13 @@
       "pollMs": "Опитування (мс)",
       "batch": "Пакет",
       "window": "Вікно",
+      "interval": "Довжина вікна",
+      "estimation": "Оцінювати під час запуску",
+      "ignore": "Не надсилати звіти під час запуску",
+      "pauseAtStartup": "Пауза при запуску",
+      "topicDependent": "Окрема статистика за msg.topic",
       "groupBy": "Групувати за",
+      "reportFormat": "Формат звіту",
       "redisMode": "Режим",
       "redisHost": "Хост",
       "redisPort": "Порт",
@@ -66,6 +72,8 @@
       "releaseClaim": "release: дозволити redelivery",
       "gcra": "GCRA: rate and burst",
       "window": "вікно: N за останні T",
+      "legacyReport": "Об’єкт Flow Control у payload (сумісний зі старими flow)",
+      "msgSpeedReport": "Формат, сумісний із msg-speed",
       "global": "глобальний",
       "perKey": "на ключ",
       "drop": "на 2-й вихід",
@@ -77,6 +85,11 @@
       "min": "хвилини",
       "h": "години",
       "d": "доби"
+    },
+    "unit": {
+      "sec": "секунди",
+      "min": "хвилини",
+      "hour": "години"
     },
     "placeholder": {
       "limiter": "ID ноди",
@@ -157,7 +170,8 @@
       "retryQueue": "delayed __delayed__ ready __ready__",
       "meterWaiting": "waiting window",
       "meterAll": "__count__/__window__ all pods",
-      "meterPod": "__count__/__window__ this pod"
+      "meterPod": "__count__/__window__ this pod",
+      "meterPaused": "пауза"
     },
     "linked": {
       "pair": "пара",
