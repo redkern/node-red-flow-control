@@ -1,13 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 - 2026-12-03
 
 - Expand msg rate to a cluster-wide rolling window with `msg-speed`-compatible reports, topic-scoped controls, and one atomic Redis request per second per pod.
-
-## 1.0.0 - 2026-12-02
-
-Stable release of the 1.0.0-rc.4 feature set: cluster-wide dedupe, rate and frequency limits, semaphores, durable
-retry/DLQ, and message-rate reporting. Includes linked-node editor navigation and semaphore-capacity metrics.
 
 ## 0.1.0 - 2026-12-02
 

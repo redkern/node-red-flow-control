@@ -1,6 +1,6 @@
 {
   "name": "@redkern/node-red-flow-control",
-  "version": "1.0.0",
+  "version": "0.2.0",
   "description": "Cluster-wide flow control for Node-RED through Redis: idempotency, rate limit and frequency cap, semaphore, retry with DLQ and message rate",
   "keywords": [
     "node-red",
