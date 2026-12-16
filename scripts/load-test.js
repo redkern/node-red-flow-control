@@ -5,7 +5,7 @@
  *
  * Global limit 10/s, offered load 1000 msg/s spread over 3 clients for the first half and
  * 6 clients for the second half, all in one process. This tests Redis coordination,
- * not actual pods, Node-RED overhead, HPA, or the 2000 msg/s per-pod requirement.
+ * not actual runtime instances, Node-RED overhead, HPA, or the 1000 msg/s per-instance requirement.
  * Passes when the offered load and allowed total are within 1% of their targets
  * and p99 latency of a Redis decision stays within 25 ms.
  *

@@ -253,6 +253,16 @@
         });
         RED.contextMenu.show({ x: evt.clientX, y: evt.clientY, options: options });
     }
+    function linkedTooltip(n) {
+        const links = linkedNodes(n);
+        if (n.type === "link out" && links.length > 1) return t("linked.targets", { count: links.length });
+        if ((n.type === "link call" || n.type === "link out") && links.length) {
+            const target = links[0].node;
+            return t("linked.callTarget", { name: nodeLabel(target) + (target.z === n.z ? "" : " · " + tabLabel(target.z)) });
+        }
+        if (n.type === "link in") return t("linked.callers", { count: links.length });
+        return t("linked.badge", { count: links.length });
+    }
     function linkBadge(node) {
         const count = linkedNodes(node).length;
         node.__redkernFlowctlLinks = count;
@@ -260,6 +270,9 @@
         const width = 16 + (label ? 3 + 6 * label.length : 0);
         const g = document.createElementNS(SVG, "g");
         g.setAttribute("class", "redkern-flowctl-link-badge");
+        const title = document.createElementNS(SVG, "title");
+        title.textContent = linkedTooltip(node);
+        g.appendChild(title);
         const rect = document.createElementNS(SVG, "rect");
         rect.setAttribute("width", String(width));
         rect.setAttribute("height", "16");
@@ -292,16 +305,6 @@
             show: function (n) { return linkedNodes(n).length > 0; },
             // The count on the badge follows links added or removed elsewhere.
             refresh: function (n) { return linkedNodes(n).length !== n.__redkernFlowctlLinks; },
-            tooltip: function (n) {
-                const links = linkedNodes(n);
-                if (n.type === "link out" && links.length > 1) return t("linked.targets", { count: links.length });
-                if ((n.type === "link call" || n.type === "link out") && links.length) {
-                    const target = links[0].node;
-                    return t("linked.callTarget", { name: nodeLabel(target) + (target.z === n.z ? "" : " · " + tabLabel(target.z)) });
-                }
-                if (n.type === "link in") return t("linked.callers", { count: links.length });
-                return t("linked.badge", { count: links.length });
-            },
             element: linkBadge
         });
         // A pair added, renamed or removed elsewhere changes the badge of every flow-control node.

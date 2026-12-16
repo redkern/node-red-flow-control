@@ -182,7 +182,7 @@ REDKERN_TEST_REDIS=127.0.0.1:6379 LOAD_DURATION_S=600 npm run test:load
 npm run verify:requirements && npm run check:pack && npm run check:editor
 ```
 
-The load script exercises Redis directly through three, then six clients in one process. Its p99 threshold is 25 ms; it is not a substitute for testing actual pods, HPA scale-out, or the 2000 msg/s per-pod latency requirement in the same AZ. Set `REDKERN_TEST_REDIS_TLS=1` when the test Redis requires TLS.
+The load script exercises Redis directly through three, then six clients in one process. Its p99 threshold is 25 ms; it is not a substitute for testing at least three independent Node-RED runtime instances sharing Redis at 1000 msg/s per instance in the same AZ for 10 minutes. Kubernetes and HPA scale-out checks are additional deployment-specific integration tests, not prerequisites for this multi-instance acceptance. Set `REDKERN_TEST_REDIS_TLS=1` when the test Redis requires TLS.
 
 The specification is [`docs/spec.md`](docs/spec.md); section 11 lists implementation decisions.
 

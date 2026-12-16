@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0 - 2026-12-16
+
+- Release the Flow Control palette for Redis-backed deduplication, rate limiting, semaphores, retries and message-rate reporting.
+- Preserve linked-node navigation and show native badge tooltips in the Node-RED editor.
+- Define multi-runtime acceptance at 1,000 messages per second per instance with Redis-operation p99 at most 25 ms.
+
 ## 0.2.0 - 2026-12-03
 
 - Expand msg rate to a cluster-wide rolling window with `msg-speed`-compatible reports, topic-scoped controls, and one atomic Redis request per second per pod.

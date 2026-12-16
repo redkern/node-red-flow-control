@@ -71,6 +71,37 @@ test('FLC-DUP-1 simple mode: SET NX, first new, rest duplicate', async () => {
   }
 });
 
+test('acceptance timing is opt-in and records the Redis request duration', async () => {
+  const previous = process.env.REDKERN_FLOWCTL_ACCEPTANCE_TIMING;
+  try {
+    delete process.env.REDKERN_FLOWCTL_ACCEPTANCE_TIMING;
+    const ctx = await load(flow({ mode: 'simple' }));
+    try {
+      const out = collect(['newOut']);
+      ctx.helper.getNode('dd').receive({ payload: { tripId: 'timing-off' } });
+      await waitFor(() => out.newOut.length === 1);
+      assert.equal(out.newOut[0].redkern.flowctl.redisRequestMs, undefined);
+    } finally {
+      await ctx.unload();
+    }
+
+    process.env.REDKERN_FLOWCTL_ACCEPTANCE_TIMING = '1';
+    const timedCtx = await load(flow({ mode: 'simple' }));
+    try {
+      const out = collect(['newOut']);
+      timedCtx.helper.getNode('dd').receive({ payload: { tripId: 'timing-on' } });
+      await waitFor(() => out.newOut.length === 1);
+      assert.ok(Number.isFinite(out.newOut[0].redkern.flowctl.redisRequestMs));
+      assert.ok(out.newOut[0].redkern.flowctl.redisRequestMs >= 0);
+    } finally {
+      await timedCtx.unload();
+    }
+  } finally {
+    if (previous === undefined) delete process.env.REDKERN_FLOWCTL_ACCEPTANCE_TIMING;
+    else process.env.REDKERN_FLOWCTL_ACCEPTANCE_TIMING = previous;
+  }
+});
+
 test('FLC-DUP-4 simple release cannot delete a newer owner after expiry', async () => {
   const clock = { t: 1_800_000_000_000, now() { return this.t; } };
   const ctx = await load(flow({ mode: 'simple', doneTtlMs: 1000 }), { backend: createFakeBackend({ clock }) });

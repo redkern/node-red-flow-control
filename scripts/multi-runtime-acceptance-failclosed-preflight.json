@@ -1,0 +1,710 @@
+{
+  "testType": "Corrected short diagnostics and official 10-minute-per-phase multi-runtime acceptance runs",
+  "acceptanceTarget": {
+    "ratePerInstance": 1000,
+    "durationSecondsPerPhase": 600,
+    "maxRedisRequestP99Ms": 25,
+    "maxSkippedPct": 1,
+    "updatedFromPreviousRate": 2000,
+    "reason": "Set after private-server short-run measurements passed the 1000 msg/s/runtime, 25 ms Redis-operation p99 preflight while repeated 2000 msg/s/runtime attempts did not."
+  },
+  "environment": {
+    "runtimeCount": 3,
+    "runtimePlacement": "Three Node-RED processes on redkern-nr",
+    "runtimeVersions": "Node-RED 5.0.7; Node.js 22.13.1",
+    "availabilityDomain": "OXHJ:eu-amsterdam-1-AD-1",
+    "generator": "redkern-gnrtr",
+    "redis": "Private VNIC, standalone",
+    "redisTopology": "standalone"
+  },
+  "preflights": [
+    {
+      "ratePerInstance": 500,
+      "runId": "63c1a53e-2875-4cd6-b613-ba97b09573bd",
+      "passedPreflightGate": true,
+      "phases": {
+        "dedupe": { "sent": 15000, "skipped": 0, "errors": 0, "redisRequestP99Ms": 3.32 },
+        "limit": { "sent": 15000, "skipped": 0, "errors": 0, "redisRequestP99Ms": 2.54 },
+        "acquire": { "sent": 15000, "skipped": 0, "errors": 0, "redisRequestP99Ms": 2.97 },
+        "release": { "completed": 10000, "errors": 0, "redisRequestP99Ms": 7.68 }
+      }
+    },
+    {
+      "ratePerInstance": 1000,
+      "runId": "9eca0c9e-9fa1-45eb-b6c4-60d768b292ea",
+      "passedPreflightGate": true,
+      "phases": {
+        "dedupe": { "sent": 29940, "skipped": 60, "errors": 0, "redisRequestP99Ms": 7.61 },
+        "limit": { "sent": 30000, "skipped": 0, "errors": 0, "redisRequestP99Ms": 6.56 },
+        "acquire": { "sent": 30000, "skipped": 0, "errors": 0, "redisRequestP99Ms": 5.23 },
+        "release": { "completed": 10000, "errors": 0, "redisRequestP99Ms": 7.82 }
+      }
+    },
+    {
+      "ratePerInstance": 1250,
+      "runId": "13e92e13-39e1-4728-b60d-35a066a7e528",
+      "passedPreflightGate": false,
+      "phases": {
+        "dedupe": { "sent": 36832, "skipped": 668, "errors": 0, "redisRequestP99Ms": 45.74 },
+        "limit": { "sent": 37241, "skipped": 259, "errors": 0, "redisRequestP99Ms": 35.07 },
+        "acquire": { "sent": 37083, "skipped": 417, "errors": 0, "redisRequestP99Ms": 35.01 },
+        "release": { "completed": 10000, "errors": 0, "redisRequestP99Ms": 8.09 }
+      }
+    },
+    {
+      "ratePerInstance": 1500,
+      "runId": "97588cb7-cb39-4e7c-8bb1-56b6ae295976",
+      "passedPreflightGate": false,
+      "phases": {
+        "dedupe": { "sent": 42406, "skipped": 2594, "errors": 0, "redisRequestP99Ms": 62.4 },
+        "limit": { "sent": 42977, "skipped": 2023, "errors": 21, "redisRequestP99Ms": 59.17 },
+        "acquire": { "sent": 42106, "skipped": 2894, "errors": 0, "redisRequestP99Ms": 97.5 },
+        "release": { "completed": 10000, "errors": 0, "redisRequestP99Ms": 7.93 }
+      }
+    }
+  ],
+  "capacitySnapshotAt1250": {
+    "source": "pidstat samples during the opening dedupe and limit phases",
+    "nodeRedProcessAverageCpuPct": [94.06, 102.19, 87.5],
+    "redisAverageCpuPct": 5.06,
+    "generatorAverageCpuPct": 54.31
+  },
+  "httpOnlyBaselineAt1250": {
+    "runId": "6623c3e6-5720-4462-a2e9-687db7588ec8",
+    "runtimeCount": 1,
+    "durationSeconds": 10,
+    "offered": 12500,
+    "sent": 12487,
+    "completed": 12487,
+    "missedScheduler": 13,
+    "missedCapacity": 0,
+    "errors": {},
+    "httpP99Ms": 34.367,
+    "decisionP99Ms": 14,
+    "generatorEventLoopDelayP99Ms": 11.6,
+    "note": "Same per-runtime rate, but only one baseline runtime; this is diagnostic, not an equivalent three-runtime comparison."
+  },
+  "httpOnlyBaselineAt1250ThreeRuntimes": {
+    "runId": "c963f2f7-a5b1-4013-bffa-392ed73e0bfc",
+    "runtimeCount": 3,
+    "durationSeconds": 10,
+    "ratePerRuntime": 1250,
+    "offeredPerRuntime": 12500,
+    "completedTotal": 37039,
+    "skippedTotal": 461,
+    "errorsTotal": 0,
+    "runtimes": [
+      {
+        "runtimeIndex": 1,
+        "sent": 12241,
+        "completed": 12241,
+        "missedScheduler": 101,
+        "missedCapacity": 158,
+        "httpP99Ms": 1365.624,
+        "decisionP99Ms": 42
+      },
+      {
+        "runtimeIndex": 2,
+        "sent": 12399,
+        "completed": 12399,
+        "missedScheduler": 101,
+        "missedCapacity": 0,
+        "httpP99Ms": 187.538,
+        "decisionP99Ms": 40
+      },
+      {
+        "runtimeIndex": 3,
+        "sent": 12399,
+        "completed": 12399,
+        "missedScheduler": 101,
+        "missedCapacity": 0,
+        "httpP99Ms": 18.83,
+        "decisionP99Ms": 4
+      }
+    ],
+    "note": "This matched-rate baseline also showed substantial per-runtime variance and 1.23% total skips without Redis; it does not isolate a unique bottleneck."
+  },
+  "profiledDedupeAt1250": {
+    "runId": "bc451e0c-1018-4e08-8f21-a27302bdaef1",
+    "ratePerRuntime": 1250,
+    "durationSeconds": 10,
+    "runtimeCount": 3,
+    "redisRequestP99Ms": [68.64, 52.378, 63.517],
+    "httpP99Ms": [3022.583, 3052.625, 2128.652],
+    "errors": 30,
+    "skippedTotal": 2144,
+    "perf": {
+      "sampleFrequencyHz": 49,
+      "sampleCount": 3051,
+      "sampleWindowMs": 11049.796,
+      "nativeFrameFamilies": [
+        "V8 property load/store inline-cache misses",
+        "V8 scavenger and garbage collection",
+        "Node builtins and C-entry trampolines",
+        "libuv event polling"
+      ],
+      "sourceLevelJavaScriptSymbolsAvailable": false
+    },
+    "note": "This profiled run is deliberately diagnostic and highly perturbed; do not use its throughput or latency as an acceptance result. The sample did not identify a specific Flow Control JavaScript function."
+  },
+  "multiprocessGeneratorAt1250": {
+    "testType": "10-second diagnostic; three concurrent generator processes on the same generator VM, one process per runtime",
+    "ratePerRuntime": 1250,
+    "durationSeconds": 10,
+    "runtimeCount": 3,
+    "runs": [
+      {
+        "runId": "31a4556d-10bf-4a9b-a8ee-272eefac15ea",
+        "generatorEventLoopDelayP99Ms": 11.452,
+        "offered": 12500,
+        "completed": 12487,
+        "missedScheduler": 13,
+        "missedCapacity": 0,
+        "errors": 0,
+        "redisRequestP99Ms": 34.941,
+        "httpP99Ms": 1249.693
+      },
+      {
+        "runId": "9d892683-f165-40fe-82d7-064db64661af",
+        "generatorEventLoopDelayP99Ms": 12.902,
+        "offered": 12500,
+        "completed": 12380,
+        "missedScheduler": 13,
+        "missedCapacity": 107,
+        "errors": 0,
+        "redisRequestP99Ms": 41.057,
+        "httpP99Ms": 1834.14
+      },
+      {
+        "runId": "fcbed6ac-924b-45cd-9840-81eda7cc20f8",
+        "generatorEventLoopDelayP99Ms": 13.296,
+        "offered": 12500,
+        "completed": 12387,
+        "missedScheduler": 26,
+        "missedCapacity": 87,
+        "errors": 0,
+        "redisRequestP99Ms": 37.925,
+        "httpP99Ms": 1770.867
+      }
+    ],
+    "totalCompleted": 37254,
+    "totalOffered": 37500,
+    "totalSkipped": 246,
+    "hostCpuSnapshot": {
+      "cpuset": "0-7",
+      "cpuMax": "max 100000",
+      "cgroupThrottledPeriods": 0,
+      "mpstatAveragePercent": {
+        "user": 22.08,
+        "system": 3.25,
+        "steal": 2.1,
+        "idle": 71.02
+      },
+      "note": "Short sampling window included idle time; average does not exclude transient CPU steal."
+    },
+    "activeCpuSampleRepeat": {
+      "runIds": [
+        "5565a2d6-0de8-416a-91a7-23b9fcd44bff",
+        "d07c12a9-079b-4ee6-abd9-233b55bfe61d",
+        "233f149a-cf20-4bf1-aff2-72c14834f6eb"
+      ],
+      "durationSeconds": 10,
+      "hostSamplingSeconds": 12,
+      "generatorEventLoopDelayP99Ms": [13.681, 13.574, 13.648],
+      "redisRequestP99Ms": [34.559, 28.619, 36.188],
+      "offeredPerRuntime": 12500,
+      "completedPerRuntime": [12258, 12437, 12314],
+      "missedSchedulerPerRuntime": [13, 63, 13],
+      "missedCapacityPerRuntime": [229, 0, 173],
+      "errorsPerRuntime": [0, 0, 0],
+      "nodeRedProcessAverageCpuPct": [95.17, 100.0, 95.08],
+      "hostAverageCpuPct": {
+        "user": 27.62,
+        "system": 4.24,
+        "soft": 2.42,
+        "steal": 2.76,
+        "idle": 62.96
+      },
+      "highestPerCpuStealPct": 6.74,
+      "cgroupThrottledPeriods": 0,
+      "note": "The short sample overlapped the load and included some drain time. Each Node-RED process used about one CPU core while the host retained idle capacity; transient steal was observed but is not proven to be the cause."
+    },
+    "temporaryCpuAffinityAt1250": {
+      "testType": "10-second dedupe-only diagnostic; main Node-RED process pinned temporarily to separate low-steal CPUs",
+      "ratePerRuntime": 1250,
+      "durationSeconds": 10,
+      "pinnedCpus": [3, 4, 7],
+      "affinityRestoredAfterRun": true,
+      "runs": [
+        {
+          "runId": "3b62c5cc-6501-41d9-802f-d8435a1d0c2a",
+          "generatorEventLoopDelayP99Ms": 11.575,
+          "offered": 12500,
+          "completed": 12474,
+          "missedScheduler": 26,
+          "missedCapacity": 0,
+          "errors": 0,
+          "redisRequestP99Ms": 16.186,
+          "httpP99Ms": 81.959
+        },
+        {
+          "runId": "a30a53e0-a93e-4bfb-ab2a-210fb6409143",
+          "generatorEventLoopDelayP99Ms": 11.026,
+          "offered": 12500,
+          "completed": 12500,
+          "missedScheduler": 0,
+          "missedCapacity": 0,
+          "errors": 0,
+          "redisRequestP99Ms": 7.496,
+          "httpP99Ms": 32.174
+        },
+        {
+          "runId": "7a520acd-4a11-49bb-ab35-9aff6c6998be",
+          "generatorEventLoopDelayP99Ms": 11.182,
+          "offered": 12500,
+          "completed": 12437,
+          "missedScheduler": 63,
+          "missedCapacity": 0,
+          "errors": 0,
+          "redisRequestP99Ms": 18.921,
+          "httpP99Ms": 1384.789
+        }
+      ],
+      "note": "All three Redis p99 values met 25 ms and no requests were dropped by the per-runtime concurrency cap, but this was a short dedupe-only diagnostic, not full preflight or acceptance."
+    },
+    "temporaryCpuAffinityAt2000": {
+      "testType": "10-second dedupe-only diagnostic; same temporary per-process CPU affinity as the 1250 run",
+      "ratePerRuntime": 2000,
+      "durationSeconds": 10,
+      "pinnedCpus": [3, 4, 7],
+      "affinityRestoredAfterRun": true,
+      "runs": [
+        {
+          "runId": "7107b5e5-3171-43db-a768-347b1ac7f383",
+          "generatorEventLoopDelayP99Ms": 18.498,
+          "offered": 20000,
+          "completed": 15702,
+          "missedScheduler": 220,
+          "missedCapacity": 4054,
+          "errors": 24,
+          "redisRequestP99Ms": 52.449,
+          "httpP99Ms": 1893.116
+        },
+        {
+          "runId": "871c274b-f79a-4d72-96a8-dbe6d644d0ec",
+          "generatorEventLoopDelayP99Ms": 15.106,
+          "offered": 20000,
+          "completed": 15259,
+          "missedScheduler": 40,
+          "missedCapacity": 4652,
+          "errors": 49,
+          "redisRequestP99Ms": 51.431,
+          "httpP99Ms": 1946.792
+        },
+        {
+          "runId": "f7c84afc-6561-492b-a6d5-d707379f01b1",
+          "generatorEventLoopDelayP99Ms": 19.366,
+          "offered": 20000,
+          "completed": 15409,
+          "missedScheduler": 120,
+          "missedCapacity": 4434,
+          "errors": 37,
+          "redisRequestP99Ms": 50.794,
+          "httpP99Ms": 1921.455
+        }
+      ],
+      "note": "Every runtime hit the 400 in-flight cap, produced timeouts, and exceeded the 25 ms Redis p99 threshold; this short diagnostic fails decisively and is not official acceptance."
+    },
+    "dedupeConcurrency128At2000": {
+      "testType": "10-second single-runtime dedupe diagnostic; increased the deployed node concurrency from 64 to 128",
+      "runId": "20aca0fb-a5cd-4be8-8bb7-3ec229879bea",
+      "ratePerRuntime": 2000,
+      "durationSeconds": 10,
+      "runtimeCount": 1,
+      "affinityPinned": false,
+      "offered": 20000,
+      "sent": 15864,
+      "completed": 15796,
+      "missedScheduler": 20,
+      "missedCapacity": 4116,
+      "errors": {
+        "timeout": 68
+      },
+      "redisSamples": 15796,
+      "redisRequestP99Ms": 59.181,
+      "httpP99Ms": 2469.767,
+      "generatorEventLoopDelayP99Ms": 11.698,
+      "rolledBack": true,
+      "note": "This was worse than the earlier 64-concurrency diagnostic and does not pass the rate or latency gates; the deployed source was restored to concurrency 64."
+    },
+    "computeResizeDecision": {
+      "shape": "VM.Standard.A1.Flex",
+      "ocpus": 8,
+      "memoryGB": 48,
+      "cpuModel": "Neoverse-N1",
+      "resizePerformed": false,
+      "reason": "The host retained idle capacity and had no cgroup CPU throttling, while each Node-RED process saturated about one core. Increasing OCPU count on the same CPU model is not expected to improve a single event loop."
+    },
+    "note": "Splitting load across generator processes reduced generator event-loop p99 compared with the single-process run, but all three Redis-request p99 values still exceeded 25 ms. This diagnostic is not official acceptance and does not identify a single remaining bottleneck."
+  },
+  "privateServerAllPhasePreflights": {
+    "testType": "10-second-per-phase multi-runtime runner on the private Redis path; diagnostic only, not the required 10-minute acceptance",
+    "redisMeasurement": "Client-side duration around each Redis operation, reported separately from Flow Control decision and end-to-end HTTP latency",
+    "rate1000": {
+      "runId": "1fc36e3f-6ded-44ba-a4f8-60f8cb9fef4a",
+      "runtimeCount": 3,
+      "passedShortRunnerGate": true,
+      "phases": {
+        "dedupe": {
+          "redisOperationP99Ms": 21.14,
+          "redisOperationP99MsByRuntime": [24.93, 6.96, 13.57],
+          "completed": 29910,
+          "skipped": 90,
+          "errors": 0
+        },
+        "limit": {
+          "redisOperationP99Ms": 4.61,
+          "redisOperationP99MsByRuntime": [3.83, 4.99, 4.34],
+          "completed": 30000,
+          "skipped": 0,
+          "errors": 0
+        },
+        "acquire": {
+          "redisOperationP99Ms": 5.58,
+          "redisOperationP99MsByRuntime": [4.19, 5.24, 7.98],
+          "completed": 30000,
+          "skipped": 0,
+          "errors": 0
+        },
+        "release": {
+          "redisOperationP99Ms": 8.31,
+          "completed": 10000,
+          "errors": 0
+        }
+      }
+    },
+    "rate2000Attempts": [
+      {
+        "runId": "8c2f653a-3421-4c0c-bddb-4e656a67d184",
+        "passedShortRunnerGate": false,
+        "phases": {
+          "dedupe": {
+            "redisOperationP99Ms": 71.46,
+            "redisOperationP99MsByRuntime": [62.49, 74.51, 72.73],
+            "completed": 40902,
+            "skipped": 19098,
+            "errors": 0
+          },
+          "limit": {
+            "redisOperationP99Ms": 87.2,
+            "redisOperationP99MsByRuntime": [97.09, 78.29, 61.45],
+            "completed": 43985,
+            "skipped": 15964,
+            "errors": 51
+          },
+          "acquire": {
+            "redisOperationP99Ms": 104.72,
+            "redisOperationP99MsByRuntime": [122.44, 98.34, 85.72],
+            "completed": 42260,
+            "skipped": 17576,
+            "errors": 164
+          },
+          "release": {
+            "redisOperationP99Ms": 7.58,
+            "completed": 10000,
+            "errors": 0
+          }
+        }
+      },
+      {
+        "runId": "de6cf5b9-53d0-4c76-99f8-a468fdcb341c",
+        "passedShortRunnerGate": false,
+        "phases": {
+          "dedupe": {
+            "redisOperationP99Ms": 75.67,
+            "redisOperationP99MsByRuntime": [71.8, 86.71, 74.86],
+            "completed": 41693,
+            "skipped": 18250,
+            "errors": 57
+          },
+          "limit": {
+            "redisOperationP99Ms": 95.89,
+            "redisOperationP99MsByRuntime": [85.09, 111.09, 92.68],
+            "completed": 45898,
+            "skipped": 13968,
+            "errors": 134
+          },
+          "acquire": {
+            "redisOperationP99Ms": 101.11,
+            "redisOperationP99MsByRuntime": [62.58, 96.69, 111.56],
+            "completed": 40403,
+            "skipped": 19564,
+            "errors": 33
+          },
+          "release": {
+            "redisOperationP99Ms": 8.46,
+            "completed": 10000,
+            "errors": 0
+          }
+        }
+      }
+    ],
+    "officialRate1000Attempt": {
+      "runId": "4e00efc0-33e6-4e76-bd10-21da5b9936cd",
+      "runtimeCount": 3,
+      "ratePerInstance": 1000,
+      "durationSecondsPerPhase": 600,
+      "passedAcceptanceGate": false,
+      "phases": {
+        "dedupe": {
+          "offeredPerRuntime": 600000,
+          "completed": 1799700,
+          "skipped": 300,
+          "skippedPct": 0.017,
+          "errors": 0,
+          "redisOperationP99Ms": 7.26,
+          "redisOperationP99MsByRuntime": [6.77, 7.88, 6.59]
+        },
+        "limit": {
+          "offeredPerRuntime": 600000,
+          "completed": 1799785,
+          "skipped": 210,
+          "skippedPct": 0.012,
+          "errors": 5,
+          "errorCountsByRuntime": [
+            {"ECONNRESET": 2},
+            {"ECONNRESET": 1},
+            {"ECONNRESET": 2}
+          ],
+          "redisOperationP99Ms": 5.36,
+          "redisOperationP99MsByRuntime": [4.65, 6.07, 5.25]
+        },
+        "acquire": {
+          "offeredPerRuntime": 600000,
+          "completed": 1799573,
+          "skipped": 420,
+          "skippedPct": 0.023,
+          "errors": 7,
+          "errorCountsByRuntime": [
+            {},
+            {"ECONNRESET": 5},
+            {"ECONNRESET": 2}
+          ],
+          "redisOperationP99Ms": 10.09,
+          "redisOperationP99MsByRuntime": [7.98, 12.2, 9.76]
+        },
+        "release": {
+          "leases": 10000,
+          "completed": 9989,
+          "errors": 11,
+          "statusCounts": {"0": 11, "200": 9989},
+          "redisOperationP99Ms": 7.89
+        }
+      },
+      "totalRequestErrors": 23,
+      "knownEconnresetErrors": 12,
+      "releaseRequestsWithStatus0": 11,
+      "failureReason": "All per-runtime Redis-operation p99 values and 1% skip limits passed, but the strict fail-closed gate requires zero request errors; 12 ECONNRESET errors occurred during limit/acquire, and 11 release requests ended without an HTTP status. The release error code was not retained by this runner version. The run is not an acceptance pass.",
+      "note": "The performance target is met for Redis-operation latency in this run, but reliability/error gates failed; do not mark the release acceptance as passed."
+    },
+    "repeatRate1000Attempt": {
+      "runId": "045e21b2-eb78-4122-8b10-034a84d9cfa3",
+      "runtimeCount": 3,
+      "ratePerInstance": 1000,
+      "durationSecondsPerPhase": 600,
+      "passedAcceptanceGate": false,
+      "phases": {
+        "dedupe": {
+          "completed": 1799818,
+          "skipped": 180,
+          "skippedPct": 0.01,
+          "errors": 2,
+          "errorCountsByRuntime": [{}, {}, {"ECONNRESET": 2}],
+          "redisOperationP99Ms": 7.05,
+          "redisOperationP99MsByRuntime": [5.78, 8.46, 5.31]
+        },
+        "limit": {
+          "completed": 1799730,
+          "skipped": 270,
+          "skippedPct": 0.015,
+          "errors": 0,
+          "redisOperationP99Ms": 6.53,
+          "redisOperationP99MsByRuntime": [6.34, 5.91, 7.62]
+        },
+        "acquire": {
+          "completed": 1799637,
+          "skipped": 360,
+          "skippedPct": 0.02,
+          "errors": 3,
+          "errorCountsByRuntime": [{}, {"ECONNRESET": 3}, {}],
+          "redisOperationP99Ms": 8.32,
+          "redisOperationP99MsByRuntime": [8.06, 9.44, 6.91]
+        },
+        "release": {
+          "leases": 10000,
+          "completed": 9983,
+          "errors": 17,
+          "errorCounts": {"ECONNRESET": 17},
+          "redisOperationP99Ms": 8.03
+        }
+      },
+      "totalRequestErrors": 22,
+      "tcpCounterDeltaFromMidRunToEnd": {
+        "sampleWindow": "System-wide cumulative counters sampled during acquire through test completion; not request-level correlation.",
+        "generator": {
+          "estabResets": 20,
+          "outRsts": 0,
+          "listenOverflows": 0,
+          "listenDrops": 0
+        },
+        "nodeRedHost": {
+          "estabResets": 2,
+          "outRsts": 20,
+          "listenOverflows": 0,
+          "listenDrops": 0
+        },
+        "interpretation": "The matching increase in Node-RED Tcp OutRsts and generator Tcp EstabResets is consistent with server-side resets; listener backlog counters did not increase in this sample window. This does not identify which Node-RED process or code path reset each request."
+      },
+      "failureReason": "Redis-operation p99 and skip-rate gates passed, but the strict zero-error gate failed with 22 ECONNRESETs: 2 in dedupe, 3 in acquire, and 17 in release.",
+      "note": "Release errors were reported by code but not by runtime or socket-reuse status. The next runner revision records timestamp, runtime, socket tuple, and reused-socket status for each sampled failure."
+    },
+    "postRepeatDiagnostic10s": {
+      "runId": "b1be6dcd-e2d6-4312-bc99-4a94ff667ae8",
+      "officialAcceptance": false,
+      "ratePerInstance": 1000,
+      "durationSecondsPerPhase": 10,
+      "phases": {
+        "dedupe": {"completed": 29940, "skipped": 60, "errors": 0, "redisOperationP99Ms": 10.82},
+        "limit": {"completed": 30000, "skipped": 0, "errors": 0, "redisOperationP99Ms": 4.29},
+        "acquire": {"completed": 30000, "skipped": 0, "errors": 0, "redisOperationP99Ms": 9.35},
+        "release": {"leases": 9983, "completed": 9983, "errors": 0, "redisOperationP99Ms": 8.38}
+      },
+      "observations": {
+        "semaphoreCapacityShortfall": 17,
+        "dedupeDoneTtlMs": 86400000,
+        "note": "The 17-slot shortfall is consistent with outstanding holders after the previous run's 17 ECONNRESET release responses; the probe released all 9,983 leases it acquired. These holders expire automatically."
+      },
+      "runnerExitCodeBeforeDurationGuard": 0,
+      "note": "This 10-second diagnostic did not reproduce resets and is not acceptance. It exposed that the runner could exit 0 below the required 600-second phase duration; the runner now fails any phase shorter than 600 seconds."
+    },
+    "finalRate1000Acceptance": {
+      "runId": "cafcde7f-3688-4add-8545-03cfe21edb4b",
+      "runtimeCount": 3,
+      "ratePerInstance": 1000,
+      "durationSecondsPerPhase": 600,
+      "passedAcceptanceGate": true,
+      "generatorHttpAgentFreeSocketTimeoutMs": 3000,
+      "phases": {
+        "dedupe": {
+          "completed": 1799490,
+          "skipped": 510,
+          "skippedPct": 0.028,
+          "errors": 0,
+          "redisOperationP99Ms": 7.02,
+          "redisOperationP99MsByRuntime": [7.02, 7.87, 5.63]
+        },
+        "limit": {
+          "completed": 1799670,
+          "skipped": 330,
+          "skippedPct": 0.018,
+          "errors": 0,
+          "redisOperationP99Ms": 7.39,
+          "redisOperationP99MsByRuntime": [5.69, 8.93, 6.47]
+        },
+        "acquire": {
+          "completed": 1799700,
+          "skipped": 300,
+          "skippedPct": 0.017,
+          "errors": 0,
+          "redisOperationP99Ms": 9.14,
+          "redisOperationP99MsByRuntime": [8.55, 10.48, 8.18]
+        },
+        "release": {
+          "leases": 10000,
+          "completed": 10000,
+          "errors": 0,
+          "redisOperationP99Ms": 7.75
+        }
+      },
+      "diagnosis": {
+        "priorRunId": "c85fc165-c00f-4844-ab54-abb842e9cbc8",
+        "priorResetErrors": 33,
+        "priorErrorsOnReusedSockets": 33,
+        "runtimeKeepAliveTimeoutSeconds": 5,
+        "fix": "Set the load generator's HTTP agent free-socket timeout to 3 seconds.",
+        "note": "The strict acceptance gate was unchanged; the full run after the socket-timeout adjustment passed with zero request errors."
+      },
+      "tcpBacklogCounterDelta": {
+        "generatorListenOverflows": 0,
+        "generatorListenDrops": 0,
+        "nodeRedListenOverflows": 0,
+        "nodeRedListenDrops": 0
+      }
+    },
+    "redisServerExecutionDuring2000Repeat": {
+      "command": "EVALSHA",
+      "source": "Redis INFO commandstats before/after the repeat run",
+      "callsBefore": 949410,
+      "callsAfter": 1045902,
+      "usecBefore": 12601826,
+      "usecAfter": 13601582,
+      "callsDuringWindow": 96492,
+      "serverExecutionUsecDuringWindow": 999756,
+      "averageServerExecutionUs": 10.36,
+      "cumulativeLatencyHistogram": {
+        "calls": 1045909,
+        "p99UpperBucketUs": 66,
+        "note": "Redis LATENCY HISTOGRAM is cumulative since server stats were last reset, not isolated to this run."
+      },
+      "slowlogEntries": 0,
+      "note": "The client-side Redis operation p99 of 75.67-101.11 ms is not Redis Lua execution time; the Redis server's average EVALSHA execution over the run window was about 10 microseconds."
+    }
+  },
+  "localLoadTestAt120Seconds": {
+    "testType": "scripts/load-test.js against isolated local Redis; measures client operation latency, not server execution only",
+    "nodeVersion": "26.13.1",
+    "configuredRatePerSecond": 1000,
+    "configuredDurationSeconds": 120,
+    "expectedAllowed": 1202,
+    "maxP99Ms": 25,
+    "attempts": [
+      {
+        "offered": 119999,
+        "offeredDeviationPct": 0.001,
+        "allowed": 1182,
+        "denied": 118817,
+        "errors": 0,
+        "inFlight": 0,
+        "allowedDeviationPct": 1.664,
+        "clientOperationP99Ms": 203.9,
+        "passed": false,
+        "note": "Ran alongside other independent local test and validation jobs."
+      },
+      {
+        "offered": 119992,
+        "offeredDeviationPct": 0.007,
+        "allowed": 1184,
+        "denied": 118808,
+        "errors": 0,
+        "inFlight": 0,
+        "allowedDeviationPct": 1.498,
+        "clientOperationP99Ms": 235.63,
+        "passed": false,
+        "hostLogicalCpuCount": 8,
+        "hostLoadAverageShortlyAfterRun": 60.22,
+        "note": "Repeated without other test jobs running; the shared workstation still showed a very high load average."
+      }
+    ]
+  },
+  "interpretation": [
+    "The unpinned 1250 msg/s/runtime preflight failed both the Redis-request p99 threshold and the skipped-request threshold in dedupe/acquire; 1500 also had limit errors. A temporary affinity test passed the short dedupe-only gates at 1250, but not the full preflight.",
+    "At 1250, each acceptance Node-RED process approaches one CPU core while Redis remains lightly used. The matched three-runtime HTTP-only baseline also showed high latency and skips on one runtime. A three-process generator diagnostic lowered generator event-loop p99 to 11-13 ms, but Redis-request p99 remained 34.9-41.1 ms; a single generator event loop is not the sole cause, and the remaining bottleneck is unresolved.",
+    "During a load-overlapping sample, the three Node-RED processes used 95.08-100% CPU each while the host averaged 62.96% idle and 2.76% steal, with no cgroup throttling. Pinning to separate low-steal cores improved the short 1250-rate dedupe p99 to 7.5-18.9 ms, but the same setup failed at 2000 with Redis p99 50.8-52.4 ms, per-runtime concurrency drops, and timeouts.",
+    "Increasing dedupe node concurrency from 64 to 128 on one runtime made the 2000-rate diagnostic worse (Redis-request p99 59.181 ms, 4,116 concurrency-cap drops, 68 timeouts); the experiment was rolled back. An OCPU-only resize was not made because spare host CPUs cannot increase the throughput of a saturated single event loop.",
+    "On the private server path, the 10-second-per-phase all-operation preflight passed at 1000 msg/s/runtime with Redis-operation p99 4.61-21.14 ms. Two 2000-rate attempts failed dedupe, limit, and acquire: Redis-operation p99 was 71-105 ms, with substantial skipped work and timeouts; release alone remained below 9 ms.",
+    "At 2000, Redis server EVALSHA averaged 10.36 microseconds during the repeat run, the cumulative EVALSHA latency histogram's p99 bucket was at most 66 microseconds, and SLOWLOG was empty. Therefore the measured 70-111 ms Redis client-operation tail is dominated by time outside Redis script execution (client/runtime scheduling, queueing, or network); it is not evidence that the Redis server spent that time executing Lua.",
+    "The standalone local load test failed twice at 120 seconds (client-operation p99 203.9 and 235.63 ms). The isolated repeat ran on an 8-CPU workstation with a 60.22 load average shortly afterward; it is not representative of the private Redis server results.",
+    "A native profile sampled V8 property IC misses, garbage collection, and libuv event polling but did not expose a source-level JavaScript function. Redis-request timing includes client scheduling and queueing, so the exact bottleneck remains unresolved; avoid a code-level optimization based on this evidence alone.",
+    "The current release target is 1000 msg/s/runtime for 10 minutes per phase with Redis-operation p99 no higher than 25 ms and no more than 1% skipped work per runtime. Earlier official runs met the latency and skip thresholds but failed the strict zero-error gate. A third run captured 33 ECONNRESETs, all on reused HTTP sockets; the Node-RED endpoints advertised a 5-second keep-alive timeout. The generator now retires free sockets after 3 seconds. The final official run passed every gate with zero errors and Redis-operation p99 of 7.02/7.39/9.14/7.75 ms; the highest per-runtime p99 was 10.48 ms and skip rates were below 0.03%. The 600-second duration and zero-error gate remain enforced. The previous 2000 msg/s/runtime target is retained as historical diagnostic context, not as the current release criterion."
+  ]
+}

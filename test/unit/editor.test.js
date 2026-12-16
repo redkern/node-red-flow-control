@@ -210,9 +210,10 @@ test('FLC-UI-5 link badge on the node: shown only when linked, click jumps or of
   assert.equal(badge.filter(dedupe), true);
   assert.equal(badge.show(dedupe), true);
   assert.equal(badge.show(lonely), false, 'nothing linked, no badge');
-  assert.match(badge.tooltip(dedupe), /1/);
+  assert.equal(badge.tooltip, undefined, 'redrawable badges do not use Node-RED delayed tooltips');
   const click = { clientX: 10, clientY: 20, preventDefault() {}, stopPropagation() { this.stopped = true; } };
   const el = badge.element(dedupe);
+  assert.match(el.children[0].textContent, /1/, 'localized hint is attached as an SVG title');
   el.listeners.mousedown(click);
   assert.ok(click.stopped, 'the canvas does not drag or select the node');
   el.listeners.mouseup(click);
@@ -244,9 +245,10 @@ test('FLC-UI-5 core link call gets the badge: jumps to its static link in target
   assert.equal(badge.show(call), true);
   assert.equal(badge.show(dynamic), false, 'dynamic target comes from msg: no badge');
   assert.equal(badge.show(broken), false, 'missing target: no badge');
-  assert.match(badge.tooltip(call), /bonus handler/);
+  const badgeElement = badge.element(call);
+  assert.match(badgeElement.children[0].textContent, /bonus handler/);
   const click = { clientX: 0, clientY: 0, preventDefault() {}, stopPropagation() {} };
-  badge.element(call).listeners.mouseup(click);
+  badgeElement.listeners.mouseup(click);
   assert.deepEqual(editor.revealed, ['in1']);
   assert.equal(editor.menus.length, 0);
   editor.select('lc');
@@ -273,10 +275,10 @@ test('FLC-UI-5 core link in gets the badge: count of callers, menu grouped by ta
   assert.equal(badge.filter(target), true);
   assert.equal(badge.show(target), true);
   assert.equal(badge.show(unused), false, 'nobody calls it: no badge');
-  assert.match(badge.tooltip(target), /5/);
   const el = badge.element(target);
-  assert.equal(el.children.length, 3, 'icon and a count');
-  assert.equal(el.children[2].textContent, '5');
+  assert.match(el.children[0].textContent, /5/);
+  assert.equal(el.children.length, 4, 'title, icon and count');
+  assert.equal(el.children[3].textContent, '5');
   assert.equal(badge.refresh(target), false, 'count unchanged: no rebuild');
   const click = { clientX: 0, clientY: 0, preventDefault() {}, stopPropagation() {} };
   el.listeners.mouseup(click);
@@ -293,7 +295,7 @@ test('FLC-UI-5 core link in gets the badge: count of callers, menu grouped by ta
   const one = loadEditor([single, onlyCall]);
   const oneBadge = one.annotations['redkern-flowctl-linked'];
   const oneEl = oneBadge.element(single);
-  assert.equal(oneEl.children.length, 2, 'one caller: no count');
+  assert.equal(oneEl.children.length, 3, 'one caller: title and icon, no count');
   oneEl.listeners.mouseup(click);
   assert.deepEqual(one.revealed, ['oc'], 'one caller: straight jump');
 });
@@ -307,7 +309,7 @@ test('FLC-UI-5 texts fall back to English when the editor has an older catalog',
   try {
     const editor = loadEditor([linkIn, a, b]);
     const badge = editor.annotations['redkern-flowctl-linked'];
-    assert.equal(badge.tooltip(linkIn), '2 incoming, click to pick', 'no raw key like flowctl.linked.callers');
+    assert.equal(badge.element(linkIn).children[0].textContent, '2 incoming, click to pick', 'no raw key like flowctl.linked.callers');
   } finally {
     catalog.flowctl.linked = saved;
   }
@@ -324,10 +326,10 @@ test('FLC-UI-5 core link out gets the badge: its link in targets, count and menu
   const badge = editor.annotations['redkern-flowctl-linked'];
   assert.equal(badge.filter(out), true);
   assert.equal(badge.show(ret), false, 'return mode goes back to the caller: no badge');
-  assert.match(badge.tooltip(out), /3 targets/);
-  assert.match(badge.tooltip(single), /Go to bonuses/);
   const el = badge.element(out);
-  assert.equal(el.children[2].textContent, '3', 'targets from both sides of the link, counted once');
+  assert.match(el.children[0].textContent, /3 targets/);
+  assert.equal(el.children[3].textContent, '3', 'targets from both sides of the link, counted once');
+  assert.match(badge.element(single).children[0].textContent, /Go to bonuses/);
   const click = { clientX: 0, clientY: 0, preventDefault() {}, stopPropagation() {} };
   el.listeners.mouseup(click);
   const labels = [...editor.menus[0].options].map((o) => (o === null ? '|' : o.label.replace(/<[^>]+>/g, '')));

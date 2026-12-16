@@ -1,0 +1,459 @@
+{
+  "testType": "10-second staircase preflight; not official 10-minute acceptance",
+  "thresholdRedisRequestP99Ms": 25,
+  "steps": [
+    {
+      "ratePerInstance": 500,
+      "preflightPassed": true,
+      "report": {
+        "runtimes": 3,
+        "sameAz": "OXHJ:eu-amsterdam-1-AD-1",
+        "generator": "redkern-gnrtr-10.0.0.134",
+        "runtimePlacement": "three Node-RED processes on redkern-nr (10.0.0.126), sharing the host",
+        "redis": "10.0.0.2:6379-private-vnic",
+        "redisTopology": "standalone",
+        "redisKeyPrefix": "redkern:flc:multi-runtime-acceptance-20260307",
+        "endpoints": [
+          "http://10.0.0.126:36081",
+          "http://10.0.0.126:36082",
+          "http://10.0.0.126:36083"
+        ],
+        "httpKeepAlive": true,
+        "runtimeVersions": "Node-RED 5.0.7; Node.js 22.13.1",
+        "latencyMeasurements": {
+          "redisRequest": "opt-in timing around the Redis client operation via process.hrtime.bigint()",
+          "flowControlDecision": "server-side timing around each Flow Control node (Date.now millisecond resolution)",
+          "http": "generator-side end-to-end HTTP response timing"
+        },
+        "ratePerInstance": 500,
+        "dedupe": {
+          "kind": "dedupe",
+          "durationS": 10,
+          "offeredTarget": 15000,
+          "sent": 14998,
+          "skipped": 2,
+          "sentRatePerSecond": 1499.8,
+          "completedRatePerSecond": 1499.8,
+          "maxInFlight": 1200,
+          "offeredDeviationPct": 0.013,
+          "completed": 14998,
+          "errors": 0,
+          "statusCounts": {
+            "200": 14998
+          },
+          "inFlight": 0,
+          "decisionSamples": 14998,
+          "redisRequestSamples": 14998,
+          "httpP99Ms": 19.09,
+          "decisionP99Ms": 7,
+          "redisRequestP99Ms": 3.94,
+          "maxP99Ms": 25
+        },
+        "limit": {
+          "kind": "limit",
+          "durationS": 10,
+          "offeredTarget": 15000,
+          "sent": 14998,
+          "skipped": 2,
+          "sentRatePerSecond": 1499.8,
+          "completedRatePerSecond": 1499.8,
+          "maxInFlight": 1200,
+          "offeredDeviationPct": 0.013,
+          "completed": 14998,
+          "errors": 0,
+          "statusCounts": {
+            "200": 101,
+            "429": 14897
+          },
+          "inFlight": 0,
+          "decisionSamples": 14998,
+          "redisRequestSamples": 14998,
+          "httpP99Ms": 5.32,
+          "decisionP99Ms": 2,
+          "redisRequestP99Ms": 1.7,
+          "maxP99Ms": 25
+        },
+        "acquire": {
+          "kind": "acquire",
+          "durationS": 10,
+          "offeredTarget": 15000,
+          "sent": 14997,
+          "skipped": 3,
+          "sentRatePerSecond": 1499.7,
+          "completedRatePerSecond": 1499.7,
+          "maxInFlight": 1200,
+          "offeredDeviationPct": 0.02,
+          "completed": 14997,
+          "errors": 0,
+          "statusCounts": {
+            "200": 10000,
+            "429": 4997
+          },
+          "inFlight": 0,
+          "decisionSamples": 14997,
+          "redisRequestSamples": 14997,
+          "httpP99Ms": 4.29,
+          "decisionP99Ms": 2,
+          "redisRequestP99Ms": 1.39,
+          "maxP99Ms": 25
+        },
+        "release": {
+          "kind": "release",
+          "leases": 10000,
+          "completed": 10000,
+          "errors": 0,
+          "statusCounts": {
+            "200": 10000
+          },
+          "durationS": 3.141,
+          "decisionSamples": 10000,
+          "redisRequestSamples": 10000,
+          "httpP99Ms": 36.05,
+          "decisionP99Ms": 13,
+          "redisRequestP99Ms": 7.62,
+          "maxP99Ms": 25
+        }
+      }
+    },
+    {
+      "ratePerInstance": 750,
+      "preflightPassed": true,
+      "report": {
+        "runtimes": 3,
+        "sameAz": "OXHJ:eu-amsterdam-1-AD-1",
+        "generator": "redkern-gnrtr-10.0.0.134",
+        "runtimePlacement": "three Node-RED processes on redkern-nr (10.0.0.126), sharing the host",
+        "redis": "10.0.0.2:6379-private-vnic",
+        "redisTopology": "standalone",
+        "redisKeyPrefix": "redkern:flc:multi-runtime-acceptance-20260307",
+        "endpoints": [
+          "http://10.0.0.126:36081",
+          "http://10.0.0.126:36082",
+          "http://10.0.0.126:36083"
+        ],
+        "httpKeepAlive": true,
+        "runtimeVersions": "Node-RED 5.0.7; Node.js 22.13.1",
+        "latencyMeasurements": {
+          "redisRequest": "opt-in timing around the Redis client operation via process.hrtime.bigint()",
+          "flowControlDecision": "server-side timing around each Flow Control node (Date.now millisecond resolution)",
+          "http": "generator-side end-to-end HTTP response timing"
+        },
+        "ratePerInstance": 750,
+        "dedupe": {
+          "kind": "dedupe",
+          "durationS": 10,
+          "offeredTarget": 22500,
+          "sent": 22497,
+          "skipped": 3,
+          "sentRatePerSecond": 2249.7,
+          "completedRatePerSecond": 2249.7,
+          "maxInFlight": 1200,
+          "offeredDeviationPct": 0.013,
+          "completed": 22497,
+          "errors": 0,
+          "statusCounts": {
+            "200": 22497
+          },
+          "inFlight": 0,
+          "decisionSamples": 22497,
+          "redisRequestSamples": 22497,
+          "httpP99Ms": 95.66,
+          "decisionP99Ms": 39,
+          "redisRequestP99Ms": 19.74,
+          "maxP99Ms": 25
+        },
+        "limit": {
+          "kind": "limit",
+          "durationS": 10,
+          "offeredTarget": 22500,
+          "sent": 22497,
+          "skipped": 3,
+          "sentRatePerSecond": 2249.7,
+          "completedRatePerSecond": 2249.7,
+          "maxInFlight": 1200,
+          "offeredDeviationPct": 0.013,
+          "completed": 22497,
+          "errors": 0,
+          "statusCounts": {
+            "200": 101,
+            "429": 22396
+          },
+          "inFlight": 0,
+          "decisionSamples": 22497,
+          "redisRequestSamples": 22497,
+          "httpP99Ms": 32.53,
+          "decisionP99Ms": 15,
+          "redisRequestP99Ms": 7.33,
+          "maxP99Ms": 25
+        },
+        "acquire": {
+          "kind": "acquire",
+          "durationS": 10,
+          "offeredTarget": 22500,
+          "sent": 22495,
+          "skipped": 5,
+          "sentRatePerSecond": 2249.5,
+          "completedRatePerSecond": 2249.5,
+          "maxInFlight": 1200,
+          "offeredDeviationPct": 0.022,
+          "completed": 22495,
+          "errors": 0,
+          "statusCounts": {
+            "200": 10000,
+            "429": 12495
+          },
+          "inFlight": 0,
+          "decisionSamples": 22495,
+          "redisRequestSamples": 22495,
+          "httpP99Ms": 24.73,
+          "decisionP99Ms": 12,
+          "redisRequestP99Ms": 6.02,
+          "maxP99Ms": 25
+        },
+        "release": {
+          "kind": "release",
+          "leases": 10000,
+          "completed": 10000,
+          "errors": 0,
+          "statusCounts": {
+            "200": 10000
+          },
+          "durationS": 3.249,
+          "decisionSamples": 10000,
+          "redisRequestSamples": 10000,
+          "httpP99Ms": 33.76,
+          "decisionP99Ms": 13,
+          "redisRequestP99Ms": 7.38,
+          "maxP99Ms": 25
+        }
+      }
+    },
+    {
+      "ratePerInstance": 850,
+      "preflightPassed": false,
+      "report": {
+        "runtimes": 3,
+        "sameAz": "OXHJ:eu-amsterdam-1-AD-1",
+        "generator": "redkern-gnrtr-10.0.0.134",
+        "runtimePlacement": "three Node-RED processes on redkern-nr (10.0.0.126), sharing the host",
+        "redis": "10.0.0.2:6379-private-vnic",
+        "redisTopology": "standalone",
+        "redisKeyPrefix": "redkern:flc:multi-runtime-acceptance-20260307",
+        "endpoints": [
+          "http://10.0.0.126:36081",
+          "http://10.0.0.126:36082",
+          "http://10.0.0.126:36083"
+        ],
+        "httpKeepAlive": true,
+        "runtimeVersions": "Node-RED 5.0.7; Node.js 22.13.1",
+        "latencyMeasurements": {
+          "redisRequest": "opt-in timing around the Redis client operation via process.hrtime.bigint()",
+          "flowControlDecision": "server-side timing around each Flow Control node (Date.now millisecond resolution)",
+          "http": "generator-side end-to-end HTTP response timing"
+        },
+        "ratePerInstance": 850,
+        "dedupe": {
+          "kind": "dedupe",
+          "durationS": 10,
+          "offeredTarget": 25500,
+          "sent": 25497,
+          "skipped": 3,
+          "sentRatePerSecond": 2549.7,
+          "completedRatePerSecond": 2549.7,
+          "maxInFlight": 1200,
+          "offeredDeviationPct": 0.012,
+          "completed": 25497,
+          "errors": 0,
+          "statusCounts": {
+            "200": 25497
+          },
+          "inFlight": 0,
+          "decisionSamples": 25497,
+          "redisRequestSamples": 25497,
+          "httpP99Ms": 47.55,
+          "decisionP99Ms": 23,
+          "redisRequestP99Ms": 11.52,
+          "maxP99Ms": 25
+        },
+        "limit": {
+          "kind": "limit",
+          "durationS": 10,
+          "offeredTarget": 25500,
+          "sent": 25497,
+          "skipped": 3,
+          "sentRatePerSecond": 2549.7,
+          "completedRatePerSecond": 2549.4,
+          "maxInFlight": 1200,
+          "offeredDeviationPct": 0.012,
+          "completed": 25494,
+          "errors": 3,
+          "statusCounts": {
+            "0": 3,
+            "200": 102,
+            "429": 25392
+          },
+          "inFlight": 0,
+          "decisionSamples": 25494,
+          "redisRequestSamples": 25494,
+          "httpP99Ms": 81.46,
+          "decisionP99Ms": 39,
+          "redisRequestP99Ms": 18.81,
+          "maxP99Ms": 25
+        },
+        "acquire": {
+          "kind": "acquire",
+          "durationS": 10,
+          "offeredTarget": 25500,
+          "sent": 25497,
+          "skipped": 3,
+          "sentRatePerSecond": 2549.7,
+          "completedRatePerSecond": 2549.7,
+          "maxInFlight": 1200,
+          "offeredDeviationPct": 0.012,
+          "completed": 25497,
+          "errors": 0,
+          "statusCounts": {
+            "200": 10000,
+            "429": 15497
+          },
+          "inFlight": 0,
+          "decisionSamples": 25497,
+          "redisRequestSamples": 25497,
+          "httpP99Ms": 22.65,
+          "decisionP99Ms": 10,
+          "redisRequestP99Ms": 5.4,
+          "maxP99Ms": 25
+        },
+        "release": {
+          "kind": "release",
+          "leases": 10000,
+          "completed": 10000,
+          "errors": 0,
+          "statusCounts": {
+            "200": 10000
+          },
+          "durationS": 3.194,
+          "decisionSamples": 10000,
+          "redisRequestSamples": 10000,
+          "httpP99Ms": 33.81,
+          "decisionP99Ms": 14,
+          "redisRequestP99Ms": 7.95,
+          "maxP99Ms": 25
+        }
+      }
+    },
+    {
+      "ratePerInstance": 1000,
+      "preflightPassed": false,
+      "report": {
+        "runtimes": 3,
+        "sameAz": "OXHJ:eu-amsterdam-1-AD-1",
+        "generator": "redkern-gnrtr-10.0.0.134",
+        "runtimePlacement": "three Node-RED processes on redkern-nr (10.0.0.126), sharing the host",
+        "redis": "10.0.0.2:6379-private-vnic",
+        "redisTopology": "standalone",
+        "redisKeyPrefix": "redkern:flc:multi-runtime-acceptance-20260307",
+        "endpoints": [
+          "http://10.0.0.126:36081",
+          "http://10.0.0.126:36082",
+          "http://10.0.0.126:36083"
+        ],
+        "httpKeepAlive": true,
+        "runtimeVersions": "Node-RED 5.0.7; Node.js 22.13.1",
+        "latencyMeasurements": {
+          "redisRequest": "opt-in timing around the Redis client operation via process.hrtime.bigint()",
+          "flowControlDecision": "server-side timing around each Flow Control node (Date.now millisecond resolution)",
+          "http": "generator-side end-to-end HTTP response timing"
+        },
+        "ratePerInstance": 1000,
+        "dedupe": {
+          "kind": "dedupe",
+          "durationS": 10,
+          "offeredTarget": 30000,
+          "sent": 28028,
+          "skipped": 1972,
+          "sentRatePerSecond": 2802.8,
+          "completedRatePerSecond": 2802.8,
+          "maxInFlight": 1200,
+          "offeredDeviationPct": 6.573,
+          "completed": 28028,
+          "errors": 0,
+          "statusCounts": {
+            "200": 28028
+          },
+          "inFlight": 0,
+          "decisionSamples": 28028,
+          "redisRequestSamples": 28028,
+          "httpP99Ms": 682.88,
+          "decisionP99Ms": 134,
+          "redisRequestP99Ms": 70.27,
+          "maxP99Ms": 25
+        },
+        "limit": {
+          "kind": "limit",
+          "durationS": 10,
+          "offeredTarget": 30000,
+          "sent": 29997,
+          "skipped": 3,
+          "sentRatePerSecond": 2999.7,
+          "completedRatePerSecond": 2999.7,
+          "maxInFlight": 1200,
+          "offeredDeviationPct": 0.01,
+          "completed": 29997,
+          "errors": 0,
+          "statusCounts": {
+            "200": 101,
+            "429": 29896
+          },
+          "inFlight": 0,
+          "decisionSamples": 29997,
+          "redisRequestSamples": 29997,
+          "httpP99Ms": 30.06,
+          "decisionP99Ms": 14,
+          "redisRequestP99Ms": 7.17,
+          "maxP99Ms": 25
+        },
+        "acquire": {
+          "kind": "acquire",
+          "durationS": 10,
+          "offeredTarget": 30000,
+          "sent": 29994,
+          "skipped": 6,
+          "sentRatePerSecond": 2999.4,
+          "completedRatePerSecond": 2999.4,
+          "maxInFlight": 1200,
+          "offeredDeviationPct": 0.02,
+          "completed": 29994,
+          "errors": 0,
+          "statusCounts": {
+            "200": 10000,
+            "429": 19994
+          },
+          "inFlight": 0,
+          "decisionSamples": 29994,
+          "redisRequestSamples": 29994,
+          "httpP99Ms": 86.92,
+          "decisionP99Ms": 42,
+          "redisRequestP99Ms": 20.81,
+          "maxP99Ms": 25
+        },
+        "release": {
+          "kind": "release",
+          "leases": 10000,
+          "completed": 10000,
+          "errors": 0,
+          "statusCounts": {
+            "200": 10000
+          },
+          "durationS": 3.111,
+          "decisionSamples": 10000,
+          "redisRequestSamples": 10000,
+          "httpP99Ms": 31.69,
+          "decisionP99Ms": 12,
+          "redisRequestP99Ms": 6.94,
+          "maxP99Ms": 25
+        }
+      }
+    }
+  ]
+}

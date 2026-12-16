@@ -1,0 +1,63 @@
+services:
+  redis:
+    image: redis:7.4.2-alpine
+    command:
+      - sh
+      - -ec
+      - |
+        exec redis-server \
+          --port 0 \
+          --tls-port 6379 \
+          --tls-cert-file /certs/server.crt \
+          --tls-key-file /certs/server.key \
+          --tls-ca-cert-file /certs/server.crt \
+          --tls-auth-clients no \
+          --appendonly yes \
+          --dir /data
+    ports:
+      - "127.0.0.1:35379:6379"
+    volumes:
+      - redis-data:/data
+      - ./.dev/tls:/certs:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - redis-cli --tls --cacert /certs/server.crt -h 127.0.0.1 -p 6379 PING | grep -q PONG
+      interval: 3s
+      timeout: 2s
+      retries: 20
+      start_period: 3s
+
+  palette-install:
+    image: nodered/node-red:5.0.7-24
+    entrypoint:
+      - npm
+    command:
+      - install
+      - --prefix
+      - /data
+      - /workspace/node-red-flow-control
+    volumes:
+      - node-red-data:/data
+      - ./:/workspace/node-red-flow-control:ro
+
+  node-red:
+    image: nodered/node-red:5.0.7-24
+    depends_on:
+      redis:
+        condition: service_healthy
+      palette-install:
+        condition: service_completed_successfully
+    environment:
+      NODE_EXTRA_CA_CERTS: /certs/server.crt
+      REDIS_HOST: redis
+    ports:
+      - "127.0.0.1:35880:1880"
+    volumes:
+      - node-red-data:/data
+      - ./:/workspace/node-red-flow-control:ro
+      - ./.dev/tls:/certs:ro
+
+volumes:
+  node-red-data:
+  redis-data:

@@ -1,0 +1,98 @@
+{
+  "runtimes": 3,
+  "sameAz": "OXHJ:eu-amsterdam-1-AD-1",
+  "generator": "10.0.0.134",
+  "runtimePlacement": "3 Node-RED processes on 10.0.0.126",
+  "redis": "10.0.0.2:6379-private-vnic",
+  "redisTopology": "standalone",
+  "redisKeyPrefix": "redkern:flc:multi-runtime-acceptance-20260307",
+  "endpoints": [
+    "http://10.0.0.126:36081",
+    "http://10.0.0.126:36082",
+    "http://10.0.0.126:36083"
+  ],
+  "httpKeepAlive": true,
+  "runtimeVersions": "Node-RED 5.0.7 / Node.js 22.13.1",
+  "decisionLatencyMeasurement": "server-side flow timing around each Flow Control node (Date.now millisecond resolution)",
+  "ratePerInstance": 2000,
+  "dedupe": {
+    "kind": "dedupe",
+    "durationS": 10,
+    "offeredTarget": 60000,
+    "sent": 33252,
+    "skipped": 26748,
+    "sentRatePerSecond": 3325.2,
+    "completedRatePerSecond": 3325.2,
+    "maxInFlight": 1200,
+    "offeredDeviationPct": 44.58,
+    "completed": 33252,
+    "errors": 0,
+    "statusCounts": {
+      "200": 33252
+    },
+    "inFlight": 0,
+    "decisionSamples": 33252,
+    "httpP99Ms": 2587.85,
+    "decisionP99Ms": 186,
+    "maxP99Ms": 25
+  },
+  "limit": {
+    "kind": "limit",
+    "durationS": 10,
+    "offeredTarget": 60000,
+    "sent": 35013,
+    "skipped": 24987,
+    "sentRatePerSecond": 3501.3,
+    "completedRatePerSecond": 3494.8,
+    "maxInFlight": 1200,
+    "offeredDeviationPct": 41.645,
+    "completed": 34948,
+    "errors": 65,
+    "statusCounts": {
+      "0": 65,
+      "200": 108,
+      "429": 34840
+    },
+    "inFlight": 0,
+    "decisionSamples": 34948,
+    "httpP99Ms": 1529.64,
+    "decisionP99Ms": 152,
+    "maxP99Ms": 25
+  },
+  "acquire": {
+    "kind": "acquire",
+    "durationS": 10,
+    "offeredTarget": 60000,
+    "sent": 34648,
+    "skipped": 25352,
+    "sentRatePerSecond": 3464.8,
+    "completedRatePerSecond": 3464.8,
+    "maxInFlight": 1200,
+    "offeredDeviationPct": 42.253,
+    "completed": 34648,
+    "errors": 0,
+    "statusCounts": {
+      "200": 10000,
+      "429": 24648
+    },
+    "inFlight": 0,
+    "decisionSamples": 34648,
+    "httpP99Ms": 2531.06,
+    "decisionP99Ms": 127,
+    "maxP99Ms": 25
+  },
+  "release": {
+    "kind": "release",
+    "leases": 10000,
+    "completed": 10000,
+    "errors": 0,
+    "statusCounts": {
+      "200": 10000
+    },
+    "durationS": 2.821,
+    "decisionSamples": 10000,
+    "httpP99Ms": 34.44,
+    "decisionP99Ms": 15,
+    "maxP99Ms": 25
+  }
+}
