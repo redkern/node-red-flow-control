@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1 - 2026-12-16
+
+- Register every Flow Control node type explicitly in `package.json` so the Node-RED Flow Library catalog lists the complete palette.
+
 ## 1.0.0 - 2026-12-16
 
 - Release the Flow Control palette for Redis-backed deduplication, rate limiting, semaphores, retries and message-rate reporting.

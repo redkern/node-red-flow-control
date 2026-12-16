@@ -1,6 +1,6 @@
 {
   "name": "@redkern/node-red-flow-control",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Cluster-wide flow control for Node-RED through Redis: idempotency, rate limit and frequency cap, semaphore, retry with DLQ and message rate",
   "keywords": [
     "node-red",
@@ -64,7 +64,14 @@
   "node-red": {
     "version": ">=4.1.0 <6.0.0",
     "nodes": {
-      "redkern-flowctl": "nodes/flowctl.js"
+      "redkern-flowctl-config": "nodes/flowctl.js",
+      "redkern-flowctl-dedupe": "nodes/flowctl.js",
+      "redkern-flowctl-commit": "nodes/flowctl.js",
+      "redkern-flowctl-limit": "nodes/flowctl.js",
+      "redkern-flowctl-acquire": "nodes/flowctl.js",
+      "redkern-flowctl-release": "nodes/flowctl.js",
+      "redkern-flowctl-retry": "nodes/flowctl.js",
+      "redkern-flowctl-meter": "nodes/flowctl.js"
     }
   },
   "main": "testing.js",
