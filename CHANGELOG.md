@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.3 - 2026-12-17
+
+- Register all Flow Control runtime nodes directly in the editor HTML so Node-RED Flow Library includes every type and its configured colour.
+
 ## 1.0.2 - 2026-12-17
 
 - Restore the standard single module entry in `package.json` so Node-RED Flow Library lists the registered node types instead of one repeated config name.

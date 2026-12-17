@@ -11,6 +11,9 @@ const problems = [];
 const html = fs.readFileSync(path.join(root, 'nodes/flowctl.html'), 'utf8');
 const help = fs.readFileSync(path.join(root, 'nodes/locales/en-US/flowctl.html'), 'utf8');
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'nodes/locales/en-US/flowctl.json'), 'utf8'));
+const directRegistrations = [...html.matchAll(/RED\.nodes\.registerType\(["'][^"']+["'],\s*\{/g)];
+if (directRegistrations.length !== 8) problems.push(`Flow Library requires 8 direct RED.nodes.registerType("type", { ... }) registrations; found ${directRegistrations.length}`);
+if (/RED\.nodes\.registerType\([^,\n]+,\s*base\(/.test(html)) problems.push('Flow Library cannot index runtime nodes wrapped in base(...)');
 const script = html.match(/<script type="text\/javascript">([\s\S]*?)<\/script>/)[1];
 if (!/^\s*\(function \(\) \{\s*"use strict";/.test(script)) problems.push('editor code must be a strict-mode IIFE');
 

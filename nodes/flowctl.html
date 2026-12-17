@@ -399,7 +399,8 @@
         }
     });
 
-    RED.nodes.registerType("redkern-flowctl-dedupe", base({
+    RED.nodes.registerType("redkern-flowctl-dedupe", {
+        category: category, color: color, labelStyle: function () { return this.name ? "node_label" : "node_label_italic"; },
         defaults: common({
             mode: { value: "claim" },
             key: { value: "payload.id", required: true },
@@ -412,17 +413,19 @@
         outputLabels: function (i) { return [t("ports.new"), t("ports.duplicate")][i]; },
         label: function () { return this.name || (this.keyType === "str" ? this.key : "msg." + this.key) || "dedupe"; },
         oneditprepare: function () { keyInput("key", "keyType"); showProblems(this); }
-    }));
+    });
 
-    RED.nodes.registerType("redkern-flowctl-commit", base({
+    RED.nodes.registerType("redkern-flowctl-commit", {
+        category: category, color: color, labelStyle: function () { return this.name ? "node_label" : "node_label_italic"; },
         defaults: common({ action: { value: "done" }, doneTtlMs: { value: 86400000, validate: intIn(1000, 2592000000) } }),
         inputs: 1, outputs: 0, align: "right", icon: nodeIcon("commit"), paletteLabel: "commit",
         inputLabels: function () { return t("ports.claimed"); },
         label: function () { return this.name || ((this.limiter || "commit") + (this.action === "release" ? " · release" : "")); },
         oneditprepare: function () { showProblems(this); }
-    }));
+    });
 
-    RED.nodes.registerType("redkern-flowctl-limit", base({
+    RED.nodes.registerType("redkern-flowctl-limit", {
+        category: category, color: color, labelStyle: function () { return this.name ? "node_label" : "node_label_italic"; },
         defaults: common({
             algorithm: { value: "gcra" },
             rate: { value: 10, validate: intIn(1, 1000000) },
@@ -517,9 +520,10 @@
             rows.each(function () { height -= $(this).outerHeight(true); });
             $("#node-input-windows-list").editableList("height", Math.max(120, height - 40));
         }
-    }));
+    });
 
-    RED.nodes.registerType("redkern-flowctl-acquire", base({
+    RED.nodes.registerType("redkern-flowctl-acquire", {
+        category: category, color: color, labelStyle: function () { return this.name ? "node_label" : "node_label_italic"; },
         defaults: common({
             max: { value: 1, validate: intIn(1, 10000) },
             leaseMs: { value: 60000, validate: intIn(1000, 86400000) },
@@ -532,18 +536,20 @@
         outputLabels: function (i) { return [t("ports.acquired"), t("ports.timeout")][i]; },
         label: function () { return this.name || ((this.limiter || "semaphore") + " · " + this.max); },
         oneditprepare: function () { showProblems(this); }
-    }));
+    });
 
-    RED.nodes.registerType("redkern-flowctl-release", base({
+    RED.nodes.registerType("redkern-flowctl-release", {
+        category: category, color: color, labelStyle: function () { return this.name ? "node_label" : "node_label_italic"; },
         defaults: common({}),
         inputs: 1, outputs: 1, icon: nodeIcon("release"), paletteLabel: "release",
         inputLabels: function () { return t("ports.leased"); },
         outputLabels: function () { return t("ports.released"); },
         label: function () { return this.name || this.limiter || "release"; },
         oneditprepare: function () { showProblems(this); }
-    }));
+    });
 
-    RED.nodes.registerType("redkern-flowctl-retry", base({
+    RED.nodes.registerType("redkern-flowctl-retry", {
+        category: category, color: color, labelStyle: function () { return this.name ? "node_label" : "node_label_italic"; },
         defaults: common({
             maxAttempts: { value: 5, validate: intIn(1, 100) },
             initialMs: { value: 2000, validate: intIn(1, 86400000) },
@@ -568,9 +574,10 @@
             tabs.activateTab("flowctl-retry-general");
             showProblems(this);
         }
-    }));
+    });
 
-    RED.nodes.registerType("redkern-flowctl-meter", base({
+    RED.nodes.registerType("redkern-flowctl-meter", {
+        category: category, color: color, labelStyle: function () { return this.name ? "node_label" : "node_label_italic"; },
         defaults: common({
             window: { value: "" },
             frequency: { value: "min" },
@@ -625,7 +632,7 @@
         oneditsave: function () {
             $("#node-input-window").val("");
         }
-    }));
+    });
 
     // FLC-UI-3: sidebar with every limiter of this instance, live from Redis.
     function addSidebar() {
