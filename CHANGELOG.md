@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.4 - 2026-12-17
+
+- Use literal Node-RED palette colors and icon filenames so Flow Library renders the complete palette like other gateway nodes.
+
 ## 1.0.3 - 2026-12-17
 
 - Register all Flow Control runtime nodes directly in the editor HTML so Node-RED Flow Library includes every type and its configured colour.

@@ -346,10 +346,6 @@
         return step >= 1000 ? 1 : 1 + Math.ceil(50 / step);
     }
     function unit(u) { return u === "min" ? "min" : u; }
-    function nodeIcon(name) { return "redkern-flowctl-" + name + ".svg"; }
-    function base(def) {
-        return Object.assign({ category: category, color: color, labelStyle: function () { return this.name ? "node_label" : "node_label_italic"; } }, def);
-    }
     function common(extra) {
         return Object.assign({
             name: { value: "" },
@@ -360,7 +356,7 @@
     }
 
     RED.nodes.registerType("redkern-flowctl-config", {
-        category: "config",
+        category: "config", color: "#B9DC8E", paletteLabel: "flowctl config",
         defaults: {
             name: { value: "" },
             redisMode: { value: "standalone" },
@@ -400,7 +396,7 @@
     });
 
     RED.nodes.registerType("redkern-flowctl-dedupe", {
-        category: category, color: color, labelStyle: function () { return this.name ? "node_label" : "node_label_italic"; },
+        category: "redkern flow-control", color: "#B9DC8E", icon: "redkern-flowctl-dedupe.svg", labelStyle: function () { return this.name ? "node_label" : "node_label_italic"; },
         defaults: common({
             mode: { value: "claim" },
             key: { value: "payload.id", required: true },
@@ -408,7 +404,7 @@
             pendingTtlMs: { value: 60000, validate: intIn(1000, 86400000) },
             doneTtlMs: { value: 86400000, validate: intIn(1000, 2592000000) }
         }),
-        inputs: 1, outputs: 2, icon: nodeIcon("dedupe"), paletteLabel: "dedupe",
+        inputs: 1, outputs: 2, paletteLabel: "dedupe",
         inputLabels: function () { return t("ports.msg"); },
         outputLabels: function (i) { return [t("ports.new"), t("ports.duplicate")][i]; },
         label: function () { return this.name || (this.keyType === "str" ? this.key : "msg." + this.key) || "dedupe"; },
@@ -416,16 +412,16 @@
     });
 
     RED.nodes.registerType("redkern-flowctl-commit", {
-        category: category, color: color, labelStyle: function () { return this.name ? "node_label" : "node_label_italic"; },
+        category: "redkern flow-control", color: "#B9DC8E", icon: "redkern-flowctl-commit.svg", labelStyle: function () { return this.name ? "node_label" : "node_label_italic"; },
         defaults: common({ action: { value: "done" }, doneTtlMs: { value: 86400000, validate: intIn(1000, 2592000000) } }),
-        inputs: 1, outputs: 0, align: "right", icon: nodeIcon("commit"), paletteLabel: "commit",
+        inputs: 1, outputs: 0, align: "right", paletteLabel: "commit",
         inputLabels: function () { return t("ports.claimed"); },
         label: function () { return this.name || ((this.limiter || "commit") + (this.action === "release" ? " · release" : "")); },
         oneditprepare: function () { showProblems(this); }
     });
 
     RED.nodes.registerType("redkern-flowctl-limit", {
-        category: category, color: color, labelStyle: function () { return this.name ? "node_label" : "node_label_italic"; },
+        category: "redkern flow-control", color: "#B9DC8E", icon: "redkern-flowctl-limit.svg", labelStyle: function () { return this.name ? "node_label" : "node_label_italic"; },
         defaults: common({
             algorithm: { value: "gcra" },
             rate: { value: 10, validate: intIn(1, 1000000) },
@@ -453,7 +449,7 @@
             maxHeld: { value: 1000, validate: intIn(1, 100000) },
             consume: { value: true, validate: function (v) { return v !== false || this.algorithm === "window"; } }
         }),
-        inputs: 1, outputs: 2, icon: nodeIcon("limit"), paletteLabel: "rate limit",
+        inputs: 1, outputs: 2, paletteLabel: "rate limit",
         inputLabels: function () { return t("ports.msg"); },
         outputLabels: function (i) { return [t("ports.allowed"), t("ports.limited")][i]; },
         label: function () {
@@ -523,7 +519,7 @@
     });
 
     RED.nodes.registerType("redkern-flowctl-acquire", {
-        category: category, color: color, labelStyle: function () { return this.name ? "node_label" : "node_label_italic"; },
+        category: "redkern flow-control", color: "#B9DC8E", icon: "redkern-flowctl-acquire.svg", labelStyle: function () { return this.name ? "node_label" : "node_label_italic"; },
         defaults: common({
             max: { value: 1, validate: intIn(1, 10000) },
             leaseMs: { value: 60000, validate: intIn(1000, 86400000) },
@@ -531,7 +527,7 @@
             maxWaiting: { value: 100, validate: intIn(1, 100000) },
             maxHoldMs: { value: 900000, validate: intIn(1000, 86400000) }
         }),
-        inputs: 1, outputs: 2, icon: nodeIcon("acquire"), paletteLabel: "acquire",
+        inputs: 1, outputs: 2, paletteLabel: "acquire",
         inputLabels: function () { return t("ports.msg"); },
         outputLabels: function (i) { return [t("ports.acquired"), t("ports.timeout")][i]; },
         label: function () { return this.name || ((this.limiter || "semaphore") + " · " + this.max); },
@@ -539,9 +535,9 @@
     });
 
     RED.nodes.registerType("redkern-flowctl-release", {
-        category: category, color: color, labelStyle: function () { return this.name ? "node_label" : "node_label_italic"; },
+        category: "redkern flow-control", color: "#B9DC8E", icon: "redkern-flowctl-release.svg", labelStyle: function () { return this.name ? "node_label" : "node_label_italic"; },
         defaults: common({}),
-        inputs: 1, outputs: 1, icon: nodeIcon("release"), paletteLabel: "release",
+        inputs: 1, outputs: 1, paletteLabel: "release",
         inputLabels: function () { return t("ports.leased"); },
         outputLabels: function () { return t("ports.released"); },
         label: function () { return this.name || this.limiter || "release"; },
@@ -549,7 +545,7 @@
     });
 
     RED.nodes.registerType("redkern-flowctl-retry", {
-        category: category, color: color, labelStyle: function () { return this.name ? "node_label" : "node_label_italic"; },
+        category: "redkern flow-control", color: "#B9DC8E", icon: "redkern-flowctl-retry.svg", labelStyle: function () { return this.name ? "node_label" : "node_label_italic"; },
         defaults: common({
             maxAttempts: { value: 5, validate: intIn(1, 100) },
             initialMs: { value: 2000, validate: intIn(1, 86400000) },
@@ -560,7 +556,7 @@
             pollMs: { value: 1000, validate: intIn(100, 60000) },
             batch: { value: 50, validate: intIn(1, 1000) }
         }),
-        inputs: 1, outputs: 2, icon: nodeIcon("retry"), paletteLabel: "retry",
+        inputs: 1, outputs: 2, paletteLabel: "retry",
         inputLabels: function () { return t("ports.failed"); },
         outputLabels: function (i) { return [t("ports.retry"), t("ports.dlq")][i]; },
         label: function () { return this.name || ((this.limiter || "retry") + " · " + this.maxAttempts + "x exp"); },
@@ -577,7 +573,7 @@
     });
 
     RED.nodes.registerType("redkern-flowctl-meter", {
-        category: category, color: color, labelStyle: function () { return this.name ? "node_label" : "node_label_italic"; },
+        category: "redkern flow-control", color: "#B9DC8E", icon: "redkern-flowctl-meter.svg", labelStyle: function () { return this.name ? "node_label" : "node_label_italic"; },
         defaults: common({
             window: { value: "" },
             frequency: { value: "min" },
@@ -598,7 +594,7 @@
             groupBy: { value: "" },
             groupByType: { value: "msg" }
         }),
-        inputs: 1, outputs: 2, icon: nodeIcon("meter"), paletteLabel: "msg rate",
+        inputs: 1, outputs: 2, paletteLabel: "msg rate",
         inputLabels: function () { return t("ports.msg"); },
         outputLabels: function (i) { return [t("ports.report"), t("ports.msg")][i]; },
         label: function () {

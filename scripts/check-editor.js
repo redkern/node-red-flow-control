@@ -14,6 +14,9 @@ const catalog = JSON.parse(fs.readFileSync(path.join(root, 'nodes/locales/en-US/
 const directRegistrations = [...html.matchAll(/RED\.nodes\.registerType\(["'][^"']+["'],\s*\{/g)];
 if (directRegistrations.length !== 8) problems.push(`Flow Library requires 8 direct RED.nodes.registerType("type", { ... }) registrations; found ${directRegistrations.length}`);
 if (/RED\.nodes\.registerType\([^,\n]+,\s*base\(/.test(html)) problems.push('Flow Library cannot index runtime nodes wrapped in base(...)');
+if (/icon:\s*nodeIcon\(/.test(html)) problems.push('Flow Library cannot index dynamic icon names');
+const literalIcons = [...html.matchAll(/icon:\s*"redkern-flowctl-[^"]+\.svg"/g)];
+if (literalIcons.length !== 7) problems.push(`Flow Library requires 7 literal runtime icon names; found ${literalIcons.length}`);
 const script = html.match(/<script type="text\/javascript">([\s\S]*?)<\/script>/)[1];
 if (!/^\s*\(function \(\) \{\s*"use strict";/.test(script)) problems.push('editor code must be a strict-mode IIFE');
 
