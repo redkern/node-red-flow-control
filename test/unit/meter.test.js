@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { load, collect, waitFor, sleep, createFakeBackend } = require('./helpers.js');
+const { load, collect, waitFor, sleep, createFakeBackend, helper } = require('./helpers.js');
 const { createVirtualClock } = require('../../testing.js');
 const { topGroups } = require('../../lib/nodes/meter.js');
 
@@ -12,6 +12,7 @@ function meter(id, extra) {
 const outputs = [{ id: 'report', type: 'helper' }, { id: 'pass', type: 'helper' }];
 
 test('FLC-MTR-1 FLC-MTR-2 three pods at 100 msg/s: one report per window with about 300/s', async () => {
+  helper.settings({ adminAuth: { type: 'credentials', users: [] } });
   const ctx = await load([meter('m1'), meter('m2'), meter('m3'), ...outputs]);
   try {
     const out = collect(['report', 'pass']);
@@ -34,15 +35,19 @@ test('FLC-MTR-1 FLC-MTR-2 three pods at 100 msg/s: one report per window with ab
     assert.ok(full.length >= 2, `full windows ${full.length}`);
     for (const count of full) assert.ok(count >= 240 && count <= 360, `count ${count}`);
     assert.equal(out.report[0].payload.window, '1s');
+    const list = await ctx.helper.request().get('/redkern/flowctl/limiters').expect(200);
+    assert.ok(list.body.limiters.some((item) => item.last && item.last.window === '1s'));
     assert.ok(out.pass.length >= 1000, 'every msg passes through');
     assert.equal(out.pass[0].payload, 0);
     assert.equal(out.pass[0].redkern, undefined, 'msg passes unchanged');
   } finally {
     await ctx.unload();
+    helper.settings({});
   }
 });
 
 test('FLC-MTR-2 msg-speed output preserves original topics and cluster controls', async () => {
+  helper.settings({ adminAuth: { type: 'credentials', users: [] } });
   const ctx = await load([
     meter('m1', { frequency: 'sec', interval: 1, reportFormat: 'msg-speed', topicDependent: true }),
     ...outputs
@@ -62,6 +67,8 @@ test('FLC-MTR-2 msg-speed output preserves original topics and cluster controls'
     assert.equal(firstNorth.frequency, 'sec');
     assert.equal(firstNorth.interval, 1);
     assert.equal(firstNorth.intervalAndFrequency, '1 sec');
+    const list = await ctx.helper.request().get('/redkern/flowctl/limiters').expect(200);
+    assert.equal(list.body.limiters[0].last.window, '1s');
     node.receive({ payload: 'event without topic' });
     await waitFor(() => out.report.some((msg) => msg.topic === 'all_topics'), 4000);
 
@@ -98,6 +105,7 @@ test('FLC-MTR-2 msg-speed output preserves original topics and cluster controls'
     clearInterval(resumed);
     clearInterval(southAfterReset);
     await ctx.unload();
+    helper.settings({});
   }
 });
 

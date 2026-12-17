@@ -16,7 +16,7 @@ function lookup(key) {
 }
 
 /** Runs the editor script against a minimal RED with the given nodes on the canvas. */
-function loadEditor(nodes, initialInputs = {}) {
+function loadEditor(nodes, initialInputs = {}, sidebarData = null) {
   const defs = {};
   const events = {};
   const tabs = [];
@@ -47,11 +47,14 @@ function loadEditor(nodes, initialInputs = {}) {
   const actions = {};
   const revealed = [];
   const notes = [];
+  const texts = [];
   let selected = [];
   const $ = (selector) => {
     let proxy;
     proxy = new Proxy(function () {}, {
-      get: (_, property) => property === 'val'
+      get: (_, property) => property === 'text'
+        ? (value) => { texts.push(value); return proxy; }
+        : property === 'val'
         ? function (value) {
           if (arguments.length) {
             inputs[selector] = value;
@@ -64,14 +67,15 @@ function loadEditor(nodes, initialInputs = {}) {
     });
     return proxy;
   };
+  $.getJSON = () => ({ then: (success) => success(sidebarData) });
   const document = {
     createElementNS: () => ({
       listeners: {}, children: [], setAttribute() {}, appendChild(child) { this.children.push(child); },
       addEventListener(name, fn) { this.listeners[name] = fn; }
     })
   };
-  vm.runInNewContext(script, { RED, $, console, setTimeout, document });
-  return { defs, events, tabs, actions, revealed, notes, annotations, menus, inputs, select: (id) => { selected = nodes.filter((n) => n.id === id); } };
+  vm.runInNewContext(script, { RED, $, console, setTimeout, setInterval: () => 1, document });
+  return { defs, events, tabs, actions, revealed, notes, texts, annotations, menus, inputs, select: (id) => { selected = nodes.filter((n) => n.id === id); } };
 }
 
 function node(type, extra) {
@@ -129,8 +133,7 @@ test('FLC-UI-1 default labels describe the rule', () => {
     assert.equal(def.color, '#B9DC8E');
     assert.equal(def.category, 'redkern flow-control');
   }
-  const uk = JSON.parse(fs.readFileSync(path.join(__dirname, '../../nodes/locales/uk/flowctl.json'), 'utf8'));
-  assert.deepEqual(Object.keys(uk.flowctl).sort(), Object.keys(catalog.flowctl).sort(), 'uk catalog has every section');
+  assert.equal(fs.existsSync(path.join(__dirname, '../../nodes/locales/uk/flowctl.json')), false, 'Ukrainian editor catalog is not shipped');
 });
 
 test('FLC-UI meter migrates saved legacy windows to the new interval fields', () => {
@@ -156,6 +159,17 @@ test('FLC-UI-3 sidebar "flow control" with fa-filter appears once flow-control n
   assert.equal(tabs.length, 1);
   assert.equal(tabs[0].iconClass, 'fa fa-filter');
   assert.equal(tabs[0].id, 'redkern-flowctl');
+});
+
+test('FLC-UI-3 sidebar displays the meter count and window', () => {
+  const meter = node('redkern-flowctl-meter', { id: 'm', limiter: 'rides' });
+  const editor = loadEditor([meter], {}, {
+    instance: 'pod',
+    limiters: [{ kind: 'meter', id: 'm', name: 'rides', rule: 'moving 1 min', last: { count: 0, window: '1min' }, local: { msgs: 3, reports: 136 } }]
+  });
+  editor.events['nodes:add'].forEach((fn) => fn(meter));
+  editor.tabs[0].onchange();
+  assert.ok(editor.texts.includes('0 / 1min · msgs 3 · reports 136'));
 });
 
 test('FLC-UI-4 status texts fit 20 characters with typical numbers', () => {

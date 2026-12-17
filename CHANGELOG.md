@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+## 1.0.5 - 2026-12-17
+
+- Remove the Ukrainian editor catalog so the interface falls back to English.
+- Include the meter window in sidebar statistics.
+
 ## 1.0.4 - 2026-12-17
 
 - Use literal Node-RED palette colors and icon filenames so Flow Library renders the complete palette like other gateway nodes.
