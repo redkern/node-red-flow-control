@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.2 - 2026-12-17
+
+- Restore the standard single module entry in `package.json` so Node-RED Flow Library lists the registered node types instead of one repeated config name.
+
 ## 1.0.1 - 2026-12-16
 
 - Register every Flow Control node type explicitly in `package.json` so the Node-RED Flow Library catalog lists the complete palette.
